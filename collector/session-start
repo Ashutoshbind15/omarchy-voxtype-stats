@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# voxtype pre_recording: stamp when this take started so post_process
+# can turn words + elapsed seconds into session WPM.
+set +e
+
+runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+dir="${runtime}/ash.vox-board"
+mkdir -p "$dir" 2>/dev/null || exit 0
+date +%s > "${dir}/take-start" 2>/dev/null
+exit 0

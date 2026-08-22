@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # voxtype post_process: echo stdin unchanged, add this take's words to
-# the session total under XDG_STATE_HOME so the count survives shell restarts.
+# the session total, and fold speaking time into session WPM.
+# Voxtype has no WPM field; pace is words on takes that have a duration.
 set +e
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -17,20 +18,68 @@ words=$(wc -w < "$tmp" 2>/dev/null | tr -dc '0-9')
 [ -n "$words" ] || words=0
 rm -f "$tmp"
 
+json_int() {
+  sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p" "$2" 2>/dev/null | head -n1
+}
+
+now=$(date +%s)
+start=""
+start_file="${runtime}/ash.vox-board/take-start"
+if [ -f "$start_file" ]; then
+  start=$(tr -dc '0-9' < "$start_file" 2>/dev/null)
+  rm -f "$start_file"
+fi
+
+# Speaking seconds for this take only. Missing stamp → 0 (words still count,
+# but they do not enter the WPM average). Cap at voxtype's 60s max so a
+# leftover stamp cannot collapse the session pace.
+seconds=0
+if [ -n "$start" ] && [ "$start" -gt 0 ] 2>/dev/null; then
+  elapsed=$((now - start))
+  if [ "$elapsed" -lt 0 ]; then
+    elapsed=0
+  elif [ "$elapsed" -gt 60 ]; then
+    elapsed=60
+  fi
+  if [ "$elapsed" -eq 0 ]; then
+    elapsed=1
+  fi
+  seconds=$elapsed
+fi
+
 state_home="${XDG_STATE_HOME:-${HOME}/.local/state}"
 dir="${state_home}/ash.vox-board"
 mkdir -p "$dir" 2>/dev/null
 session="${dir}/session.json"
 
 current=0
+current_seconds=0
+current_paced=0
 if [ -f "$session" ]; then
-  current=$(sed -n 's/.*"words"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$session" 2>/dev/null | head -n1)
+  current=$(json_int words "$session")
+  current_seconds=$(json_int seconds "$session")
+  current_paced=$(json_int pacedWords "$session")
   [ -n "$current" ] || current=0
+  [ -n "$current_seconds" ] || current_seconds=0
+  [ -n "$current_paced" ] || current_paced=0
 fi
 
 total=$((current + words))
+total_seconds=$current_seconds
+paced=$current_paced
+if [ "$seconds" -ge 1 ]; then
+  total_seconds=$((current_seconds + seconds))
+  paced=$((current_paced + words))
+fi
+
+wpm=0
+if [ "$total_seconds" -ge 1 ]; then
+  wpm=$((paced * 60 / total_seconds))
+fi
+
 umask 077
-printf '{"schemaVersion":1,"words":%s}\n' "$total" > "${session}.tmp" 2>/dev/null
+printf '{"schemaVersion":1,"words":%s,"seconds":%s,"pacedWords":%s,"wpm":%s}\n' \
+  "$total" "$total_seconds" "$paced" "$wpm" > "${session}.tmp" 2>/dev/null
 mv -f "${session}.tmp" "$session" 2>/dev/null
 
 exit 0

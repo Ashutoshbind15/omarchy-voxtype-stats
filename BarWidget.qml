@@ -12,26 +12,51 @@ BarWidget {
   moduleName: "ash.vox-board"
 
   property int count: 0
+  property int wpm: 0
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")
   readonly property string stateDir: stateHome + "/ash.vox-board"
   readonly property string statePath: stateDir + "/session.json"
 
+  function clampInt(n) {
+    n = Math.floor(Number(n))
+    return (!isFinite(n) || n < 0) ? 0 : n
+  }
+
   function apply(raw) {
     var n = 0
+    var pace = 0
     try {
       var parsed = JSON.parse(String(raw || ""))
       if (parsed && typeof parsed.words === "number")
-        n = Math.floor(parsed.words)
+        n = parsed.words
+      if (parsed && typeof parsed.wpm === "number")
+        pace = parsed.wpm
+      else if (parsed && typeof parsed.seconds === "number" && parsed.seconds >= 1) {
+        var paced = (typeof parsed.pacedWords === "number") ? parsed.pacedWords : parsed.words
+        pace = paced / parsed.seconds * 60
+      }
     } catch (e) {
     }
-    count = (!isFinite(n) || n < 0) ? 0 : n
+    count = root.clampInt(n)
+    wpm = root.clampInt(Math.round(pace))
   }
 
   function persist(n) {
-    count = n
-    sessionFile.setText(JSON.stringify({ schemaVersion: 1, words: n }) + "\n")
+    count = root.clampInt(n)
+    if (count === 0) {
+      wpm = 0
+      sessionFile.setText(JSON.stringify({
+        schemaVersion: 1,
+        words: 0,
+        seconds: 0,
+        pacedWords: 0,
+        wpm: 0
+      }) + "\n")
+      return
+    }
+    sessionFile.setText(JSON.stringify({ schemaVersion: 1, words: count }) + "\n")
   }
 
   function reset() {
@@ -90,7 +115,10 @@ BarWidget {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.apply(text())
-    onLoadFailed: root.count = 0
+    onLoadFailed: {
+      root.count = 0
+      root.wpm = 0
+    }
   }
 
   // First FileView read can race shell startup; one delayed reload

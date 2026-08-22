@@ -2,7 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Ui
 
-// Popup for the session word count. BarWidget owns the number.
+// Popup for session words and WPM. BarWidget owns both numbers.
 Panel {
   id: root
   moduleName: "ash.vox-board"
@@ -13,6 +13,7 @@ Panel {
   readonly property var barIdentity: hostWidget || root
 
   readonly property int count: hostWidget && "count" in hostWidget ? hostWidget.count : 0
+  readonly property int wpm: hostWidget && "wpm" in hostWidget ? hostWidget.wpm : 0
   readonly property color contentForeground: bar ? bar.foreground : Color.foreground
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
 
@@ -55,7 +56,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(240))
+    contentWidth: panel.fittedContentWidth(Style.space(280))
     contentHeight: panel.fittedContentHeight(body.implicitHeight)
 
     PanelKeyCatcher {
@@ -69,24 +70,58 @@ Panel {
         width: parent.width
         spacing: Style.space(14)
 
-        Text {
+        Row {
           width: parent.width
-          text: String(root.count)
-          color: root.contentForeground
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.displayLarge
-          font.bold: true
-          horizontalAlignment: Text.AlignHCenter
-        }
 
-        Text {
-          width: parent.width
-          text: "words this session"
-          color: root.contentForeground
-          opacity: 0.7
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-          horizontalAlignment: Text.AlignHCenter
+          Column {
+            width: parent.width / 2
+            spacing: Style.space(4)
+
+            Text {
+              width: parent.width
+              text: String(root.count)
+              color: root.contentForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.displayLarge
+              font.bold: true
+              horizontalAlignment: Text.AlignHCenter
+            }
+
+            Text {
+              width: parent.width
+              text: "words this session"
+              color: root.contentForeground
+              opacity: 0.7
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              horizontalAlignment: Text.AlignHCenter
+            }
+          }
+
+          Column {
+            width: parent.width / 2
+            spacing: Style.space(4)
+
+            Text {
+              width: parent.width
+              text: String(root.wpm)
+              color: root.contentForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.displayLarge
+              font.bold: true
+              horizontalAlignment: Text.AlignHCenter
+            }
+
+            Text {
+              width: parent.width
+              text: "words per minute"
+              color: root.contentForeground
+              opacity: 0.7
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              horizontalAlignment: Text.AlignHCenter
+            }
+          }
         }
 
         Button {
