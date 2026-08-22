@@ -2,7 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Ui
 
-// Popup for session words and WPM. BarWidget owns both numbers.
+// Popup for today's words, WPM, and the last two weeks.
 Panel {
   id: root
   moduleName: "ash.vox-board"
@@ -14,6 +14,8 @@ Panel {
 
   readonly property int count: hostWidget && "count" in hostWidget ? hostWidget.count : 0
   readonly property int wpm: hostWidget && "wpm" in hostWidget ? hostWidget.wpm : 0
+  readonly property int seconds: hostWidget && "seconds" in hostWidget ? hostWidget.seconds : 0
+  readonly property var days: hostWidget && "days" in hostWidget ? hostWidget.days : []
   readonly property color contentForeground: bar ? bar.foreground : Color.foreground
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
 
@@ -45,10 +47,6 @@ Panel {
       root.bar.centerHoverRevealSuppressed = value
   }
 
-  function reset() {
-    if (hostWidget && hostWidget.reset) hostWidget.reset()
-  }
-
   KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem
@@ -56,7 +54,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(280))
+    contentWidth: panel.fittedContentWidth(Style.space(300))
     contentHeight: panel.fittedContentHeight(body.implicitHeight)
 
     PanelKeyCatcher {
@@ -68,7 +66,7 @@ Panel {
       Column {
         id: body
         width: parent.width
-        spacing: Style.space(14)
+        spacing: Style.space(16)
 
         Row {
           width: parent.width
@@ -89,7 +87,7 @@ Panel {
 
             Text {
               width: parent.width
-              text: "words this session"
+              text: "words today"
               color: root.contentForeground
               opacity: 0.7
               font.family: root.contentFontFamily
@@ -124,14 +122,13 @@ Panel {
           }
         }
 
-        Button {
-          anchors.horizontalCenter: parent.horizontalCenter
-          text: "Reset"
+        DaysChart {
+          width: parent.width
+          days: root.days
+          todayWords: root.count
+          todaySeconds: root.seconds
           foreground: root.contentForeground
           fontFamily: root.contentFontFamily
-          horizontalPadding: Style.spacing.controlPaddingX
-          verticalPadding: Style.spacing.controlPaddingY
-          onClicked: root.reset()
         }
       }
     }

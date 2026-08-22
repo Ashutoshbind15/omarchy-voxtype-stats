@@ -1,66 +1,33 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "StatsModel.js" as Stats
 
-// Number on the bar; left-click opens the words panel. The collector
-// owns the session total under XDG_STATE_HOME; this file only displays
-// it and writes 0 on reset. Same FileView shape as clipboard / agents.
+// Icon + today's words on the bar; left-click opens the panel.
+// The collector owns the snapshot under XDG_STATE_HOME.
 BarWidget {
   id: root
   moduleName: "ash.vox-board"
 
   property int count: 0
   property int wpm: 0
+  property int seconds: 0
+  property var days: []
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")
   readonly property string stateDir: stateHome + "/ash.vox-board"
   readonly property string statePath: stateDir + "/session.json"
 
-  function clampInt(n) {
-    n = Math.floor(Number(n))
-    return (!isFinite(n) || n < 0) ? 0 : n
-  }
-
   function apply(raw) {
-    var n = 0
-    var pace = 0
-    try {
-      var parsed = JSON.parse(String(raw || ""))
-      if (parsed && typeof parsed.words === "number")
-        n = parsed.words
-      if (parsed && typeof parsed.wpm === "number")
-        pace = parsed.wpm
-      else if (parsed && typeof parsed.seconds === "number" && parsed.seconds >= 1) {
-        var paced = (typeof parsed.pacedWords === "number") ? parsed.pacedWords : parsed.words
-        pace = paced / parsed.seconds * 60
-      }
-    } catch (e) {
-    }
-    count = root.clampInt(n)
-    wpm = root.clampInt(Math.round(pace))
-  }
-
-  function persist(n) {
-    count = root.clampInt(n)
-    if (count === 0) {
-      wpm = 0
-      sessionFile.setText(JSON.stringify({
-        schemaVersion: 1,
-        words: 0,
-        seconds: 0,
-        pacedWords: 0,
-        wpm: 0
-      }) + "\n")
-      return
-    }
-    sessionFile.setText(JSON.stringify({ schemaVersion: 1, words: count }) + "\n")
-  }
-
-  function reset() {
-    persist(0)
+    var next = Stats.load(raw)
+    count = next.words
+    wpm = next.wpm
+    seconds = next.seconds
+    days = next.days
   }
 
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
@@ -77,7 +44,7 @@ BarWidget {
     if (panelLoader.item) panelLoader.item.toggle()
   }
 
-  readonly property real openPanelIndicatorWidth: button.labelWidth
+  readonly property real openPanelIndicatorWidth: countLabel.implicitWidth
   readonly property real openPanelIndicatorHeight: Math.max(Style.space(10), Math.round(Style.bar.iconSlot * 0.55))
   readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
 
@@ -118,11 +85,11 @@ BarWidget {
     onLoadFailed: {
       root.count = 0
       root.wpm = 0
+      root.seconds = 0
+      root.days = []
     }
   }
 
-  // First FileView read can race shell startup; one delayed reload
-  // self-corrects.
   Timer {
     interval: 1500
     running: true
@@ -145,15 +112,56 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: String(root.count)
-    tooltipText: "Words"
+    tooltipText: "Vox board"
+    labelVisible: false
+    hasVisualContent: true
     horizontalMargin: 8.75
     verticalPadding: 8.75
+    fixedWidth: contentRow.implicitWidth + button.scaledHorizontalMargin * 2
 
     onPressed: function(buttonCode) {
-      if (buttonCode === Qt.RightButton || buttonCode === Qt.MiddleButton)
-        root.reset()
-      else
+      if (buttonCode === Qt.LeftButton)
         root.togglePanel()
+    }
+
+    Row {
+      id: contentRow
+      anchors.centerIn: parent
+      spacing: Style.space(6)
+
+      Item {
+        width: Style.bar.iconCanvas
+        height: Style.bar.iconCanvas
+        anchors.verticalCenter: parent.verticalCenter
+
+        Image {
+          id: mark
+          anchors.fill: parent
+          source: Qt.resolvedUrl("assets/vox-board.svg")
+          sourceSize.width: Math.round(width * 2)
+          sourceSize.height: Math.round(height * 2)
+          fillMode: Image.PreserveAspectFit
+          visible: false
+          layer.enabled: true
+        }
+
+        MultiEffect {
+          anchors.fill: mark
+          source: mark
+          colorization: 1.0
+          colorizationColor: button.foreground
+        }
+      }
+
+      Text {
+        id: countLabel
+        anchors.verticalCenter: parent.verticalCenter
+        text: String(root.count)
+        color: button.foreground
+        font.family: button.fontFamily
+        font.pixelSize: button.fontSize
+        renderType: Text.NativeRendering
+      }
     }
   }
 }
