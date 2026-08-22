@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # voxtype post_process: echo stdin unchanged, add this take's words to
-# today's total, fold speaking time into WPM, and keep a 42-day rollup.
+# today's total, fold speaking time into WPM, classify the focused window,
+# and keep a 42-day rollup.
 set +e
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -23,9 +24,11 @@ json_int() {
 
 now=$(date +%s)
 start=""
+class=""
 start_file="${runtime}/ash.vox-board/take-start"
 if [ -f "$start_file" ]; then
-  start=$(tr -dc '0-9' < "$start_file" 2>/dev/null)
+  start=$(sed -n '1p' "$start_file" 2>/dev/null | tr -dc '0-9')
+  class=$(sed -n '2p' "$start_file" 2>/dev/null | tr -d '\r')
   rm -f "$start_file"
 fi
 
@@ -84,7 +87,7 @@ write_plain() {
 }
 
 here=$(cd "$(dirname "$0")" && pwd)
-if ! python3 "$here/update.py" "$session" "$words" "$seconds"; then
+if ! python3 "$here/update.py" "$session" "$words" "$seconds" "$class"; then
   write_plain
 fi
 

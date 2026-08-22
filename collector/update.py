@@ -2,11 +2,37 @@
 """Apply one take to session.json. Importable for tests; Qt-free like clock Model.js."""
 import json
 import os
+import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
 DAYS_CAP = 42
+
+# Fixed buckets only. Match Hyprland class tokens (split on non-alnum), not
+# loose substrings. Agent is the one extra preset: Omarchy stamps a single
+# class on Super+agent windows (`org.omarchy.agent`). CLI agents inside a
+# normal terminal stay terminal. Mail and notes stay Other.
+DEST_ORDER = (
+    ("browser", "Browser"),
+    ("editor", "Editor"),
+    ("terminal", "Terminal"),
+    ("chat", "Chat"),
+    ("agent", "Agent"),
+    ("other", "Other"),
+)
+DEST_IDS = {dest_id for dest_id, _ in DEST_ORDER}
+AGENT_CLASS = "org.omarchy.agent"
+DEST_NEEDLES = (
+    (("firefox", "chrome", "chromium", "brave", "zen", "vivaldi",
+      "librewolf", "floorp", "qutebrowser", "msedge", "opera"), "browser"),
+    (("cursor", "code", "zed", "nvim", "neovide", "helix", "kate",
+      "sublime", "emacs", "codium", "vscodium", "vscode", "obsidian"), "editor"),
+    (("kitty", "foot", "alacritty", "ghostty", "wezterm", "konsole",
+      "terminal"), "terminal"),
+    (("slack", "discord", "signal", "telegram", "element", "teams",
+      "vesktop", "whatsapp"), "chat"),
+)
 
 
 def as_int(value):
@@ -15,6 +41,65 @@ def as_int(value):
     except (TypeError, ValueError):
         return 0
     return n if n > 0 else 0
+
+
+def class_tokens(klass):
+    return set(re.findall(r"[a-z0-9]+", (klass or "").lower()))
+
+
+def destination_id(klass):
+    hay = (klass or "").strip().lower()
+    if not hay:
+        return "other"
+    if hay in DEST_IDS:
+        return hay
+    if AGENT_CLASS in hay:
+        return "agent"
+    toks = class_tokens(hay)
+    if not toks:
+        return "other"
+    for needles, dest in DEST_NEEDLES:
+        if toks.intersection(needles):
+            return dest
+    return "other"
+
+
+def empty_destinations():
+    return [
+        {"id": dest_id, "label": label, "words": 0, "takes": 0, "seconds": 0}
+        for dest_id, label in DEST_ORDER
+    ]
+
+
+def normalize_destinations(raw):
+    by_id = {}
+    if isinstance(raw, list):
+        for row in raw:
+            if isinstance(row, dict) and row.get("id"):
+                by_id[str(row["id"])] = row
+    dests = []
+    for dest_id, label in DEST_ORDER:
+        row = by_id.get(dest_id) or {}
+        dests.append({
+            "id": dest_id,
+            "label": label,
+            "words": as_int(row.get("words")),
+            "takes": as_int(row.get("takes")),
+            "seconds": as_int(row.get("seconds")),
+        })
+    return dests
+
+
+def bump_destination(dests, dest_id, words, seconds):
+    for row in dests:
+        if row["id"] != dest_id:
+            continue
+        row["words"] += max(int(words or 0), 0)
+        row["takes"] += 1
+        if int(seconds or 0) >= 1:
+            row["seconds"] += int(seconds)
+        return dests
+    return dests
 
 
 def load_snapshot(path):
@@ -53,12 +138,14 @@ def trim_days(days, today_key, cap=DAYS_CAP):
     return kept
 
 
-def apply_take(data, inc_words, inc_seconds, today):
+def apply_take(data, inc_words, inc_seconds, today, destination=""):
     words = as_int(data.get("words"))
     seconds = as_int(data.get("seconds"))
     paced = as_int(data.get("pacedWords"))
     takes = as_int(data.get("takes"))
     date = str(data.get("date") or "")
+    dests = normalize_destinations(data.get("destinations"))
+    dest = destination_id(destination)
 
     days = []
     raw_days = data.get("days")
@@ -76,12 +163,17 @@ def apply_take(data, inc_words, inc_seconds, today):
     if date and date != today:
         upsert_day(days, date, words, takes, seconds)
         words = seconds = paced = takes = 0
+        dests = empty_destinations()
 
-    words += max(int(inc_words or 0), 0)
+    inc_words = max(int(inc_words or 0), 0)
+    inc_seconds = max(int(inc_seconds or 0), 0)
+    words += inc_words
     takes += 1
-    if int(inc_seconds or 0) >= 1:
-        seconds += int(inc_seconds)
-        paced += max(int(inc_words or 0), 0)
+    if inc_seconds >= 1:
+        seconds += inc_seconds
+        paced += inc_words
+
+    dests = bump_destination(dests, dest, inc_words, inc_seconds)
 
     wpm = (paced * 60 // seconds) if seconds >= 1 else 0
     upsert_day(days, today, words, takes, seconds)
@@ -93,6 +185,7 @@ def apply_take(data, inc_words, inc_seconds, today):
         "pacedWords": paced,
         "wpm": wpm,
         "takes": takes,
+        "destinations": dests,
         "days": trim_days(days, today),
     }
 
@@ -117,9 +210,16 @@ def main(argv=None):
     session_path = Path(argv[1])
     inc_words = max(int(argv[2] or 0), 0)
     inc_seconds = max(int(argv[3] or 0), 0)
+    klass = argv[4] if len(argv) > 4 else ""
     write_snapshot(
         session_path,
-        apply_take(load_snapshot(session_path), inc_words, inc_seconds, today_key()),
+        apply_take(
+            load_snapshot(session_path),
+            inc_words,
+            inc_seconds,
+            today_key(),
+            klass,
+        ),
     )
 
 

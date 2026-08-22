@@ -16,6 +16,7 @@ BarWidget {
   property int wpm: 0
   property int seconds: 0
   property var days: []
+  property var destinations: []
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")
@@ -28,6 +29,7 @@ BarWidget {
     wpm = next.wpm
     seconds = next.seconds
     days = next.days
+    destinations = next.destinations
   }
 
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
@@ -87,6 +89,7 @@ BarWidget {
       root.wpm = 0
       root.seconds = 0
       root.days = []
+      root.destinations = []
     }
   }
 

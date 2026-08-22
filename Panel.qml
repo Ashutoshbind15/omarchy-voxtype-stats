@@ -2,7 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Ui
 
-// Popup for today's words, WPM, and the last two weeks.
+// Popup for today's words, WPM, where they landed, and the last two weeks.
 Panel {
   id: root
   moduleName: "ash.vox-board"
@@ -16,6 +16,7 @@ Panel {
   readonly property int wpm: hostWidget && "wpm" in hostWidget ? hostWidget.wpm : 0
   readonly property int seconds: hostWidget && "seconds" in hostWidget ? hostWidget.seconds : 0
   readonly property var days: hostWidget && "days" in hostWidget ? hostWidget.days : []
+  readonly property var destinations: hostWidget && "destinations" in hostWidget ? hostWidget.destinations : []
   readonly property color contentForeground: bar ? bar.foreground : Color.foreground
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
 
@@ -120,6 +121,13 @@ Panel {
               horizontalAlignment: Text.AlignHCenter
             }
           }
+        }
+
+        DestinationsCard {
+          width: parent.width
+          destinations: root.destinations
+          foreground: root.contentForeground
+          fontFamily: root.contentFontFamily
         }
 
         DaysChart {

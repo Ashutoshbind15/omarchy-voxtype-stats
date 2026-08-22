@@ -69,8 +69,27 @@ assert.strictEqual(series42[0].date, add(-13))
 const empty = Stats.load("")
 assert.strictEqual(empty.words, 0)
 assert.strictEqual(empty.days.length, 0)
+assert.strictEqual(empty.destinations.length, 6)
+assert.strictEqual(empty.destinations[4].id, "agent")
+
+const shares = Stats.destinationShares(Stats.load({
+  destinations: [
+    { id: "browser", words: 40 },
+    { id: "editor", words: 40 },
+    { id: "terminal", words: 20 },
+    { id: "chat", words: 0 },
+    { id: "agent", words: 0 },
+    { id: "other", words: 0 }
+  ]
+}))
+assert.strictEqual(shares.length, 6)
+assert.strictEqual(shares.reduce(function (n, row) { return n + row.pct }, 0), 100)
+assert.strictEqual(shares[0].pct, 40)
+assert.strictEqual(shares[1].pct, 40)
+assert.strictEqual(shares[2].pct, 20)
+assert.strictEqual(shares[5].words, 0)
 JS
-pass "node StatsModel: 14-day chart, wpm, 42-day trim"
+pass "node StatsModel: 14-day chart, wpm, 42-day trim, destinations"
 
 python3 - "$ROOT" "$TODAY" <<'PY'
 import sys
@@ -80,7 +99,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 today = sys.argv[2]
 sys.path.insert(0, str(root / "collector"))
-from update import apply_take, trim_days, DAYS_CAP
+from update import apply_take, destination_id, trim_days, DAYS_CAP
 
 # WPM holds when a take has words but no duration.
 first = apply_take({}, 10, 5, today)
@@ -137,9 +156,38 @@ seed = {
 after = apply_take(seed, 2, 1, today)
 assert len(after["days"]) == 42
 assert all(row["words"] != 888 for row in after["days"])
-print("python update: wpm hold + 42-day trim")
+
+# Token class → bucket. Short needles must not steal unrelated apps.
+assert destination_id("") == "other"
+assert destination_id("google-chrome") == "browser"
+assert destination_id("org.mozilla.firefox") == "browser"
+assert destination_id("Cursor") == "editor"
+assert destination_id("Code") == "editor"
+assert destination_id("org.codeberg.dnkl.foot") == "terminal"
+assert destination_id("com.mitchellh.ghostty") == "terminal"
+assert destination_id("org.omarchy.terminal") == "terminal"
+assert destination_id("org.omarchy.agent") == "agent"
+assert destination_id("vesktop") == "chat"
+assert destination_id("io.elementary.terminal") == "terminal"
+assert destination_id("thunderbird") == "other"
+assert destination_id("discord") == "chat"
+
+# Destinations are today-scoped and reset on date change.
+landed = apply_take({}, 10, 5, today, "google-chrome")
+assert landed["destinations"][0]["id"] == "browser"
+assert landed["destinations"][0]["words"] == 10
+assert landed["destinations"][0]["takes"] == 1
+more = apply_take(landed, 6, 3, today, "org.omarchy.agent")
+assert more["destinations"][0]["words"] == 10
+assert more["destinations"][4]["id"] == "agent"
+assert more["destinations"][4]["words"] == 6
+rolled_dest = apply_take(more, 4, 2, "2026-08-23", "kitty")
+assert rolled_dest["destinations"][0]["words"] == 0
+assert rolled_dest["destinations"][2]["id"] == "terminal"
+assert rolled_dest["destinations"][2]["words"] == 4
+print("python update: wpm hold + 42-day trim + destinations")
 PY
-pass "python update: wpm hold + 42-day trim"
+pass "python update: wpm hold + 42-day trim + destinations"
 
 tmpdir=$(mktemp -d)
 runtime=$(mktemp -d)
@@ -168,7 +216,7 @@ for offset in range(49, -1, -1):
 seed = {"schemaVersion": 1, "date": today, "words": 10, "seconds": 5, "pacedWords": 10, "wpm": 120, "takes": 1, "days": days}
 Path(sys.argv[1]).write_text(json.dumps(seed) + "\n")
 PY
-date +%s > "$runtime/ash.vox-board/take-start"
+printf '%s\n%s\n' "$(date +%s)" "google-chrome" > "$runtime/ash.vox-board/take-start"
 printf 'one two\n' | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" VOX_BOARD_TODAY="$TODAY" "$ROOT/collector/log" >/dev/null
 python3 - "$tmpdir/ash.vox-board/session.json" <<'PY'
 import json, sys
@@ -176,9 +224,25 @@ data = json.load(open(sys.argv[1]))
 assert len(data["days"]) == 42, data["days"]
 assert all(row["words"] != 888 for row in data["days"]), data["days"][0]
 assert data["days"][0]["words"] == 999
-print("collector 42-day cap")
+by_id = {row["id"]: row for row in data["destinations"]}
+assert by_id["browser"]["words"] == 2
+assert by_id["browser"]["takes"] == 1
+assert by_id["agent"]["words"] == 0
+print("collector 42-day cap + destination")
 PY
-pass "collector: stdin + 42-day cap"
+pass "collector: stdin + 42-day cap + destination"
+
+printf '%s\n%s\n' "$(date +%s)" "org.omarchy.agent" > "$runtime/ash.vox-board/take-start"
+printf 'talk to the agent please\n' | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" VOX_BOARD_TODAY="$TODAY" "$ROOT/collector/log" >/dev/null
+python3 - "$tmpdir/ash.vox-board/session.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+by_id = {row["id"]: row for row in data["destinations"]}
+assert by_id["agent"]["words"] == 5, by_id
+assert by_id["browser"]["words"] == 2
+print("collector agent class")
+PY
+pass "collector: org.omarchy.agent → agent"
 
 if [ "$failed" -ne 0 ]; then
   echo "failed"

@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
-# voxtype pre_recording: stamp when this take started so post_process
-# can turn words + elapsed seconds into session WPM.
+# voxtype pre_recording: stamp take start and the focused Hyprland class.
+# Class only — never titles. Two-line file so post_process can attribute words.
 set +e
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 dir="${runtime}/ash.vox-board"
 mkdir -p "$dir" 2>/dev/null || exit 0
-date +%s > "${dir}/take-start" 2>/dev/null
+
+epoch=$(date +%s)
+class=""
+
+if command -v timeout >/dev/null 2>&1 && command -v hyprctl >/dev/null 2>&1; then
+  raw=$(timeout 0.2 hyprctl activewindow -j 2>/dev/null)
+  if [ -n "$raw" ]; then
+    class=$(printf '%s\n' "$raw" | grep -o '"class": "[^"]*"' | head -n1 | cut -d'"' -f4)
+    if [ -z "$class" ]; then
+      class=$(printf '%s\n' "$raw" | grep -o '"initialClass": "[^"]*"' | head -n1 | cut -d'"' -f4)
+    fi
+  fi
+fi
+
+printf '%s\n%s\n' "$epoch" "$class" > "${dir}/take-start" 2>/dev/null
 exit 0

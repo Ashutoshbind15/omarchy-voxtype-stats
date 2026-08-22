@@ -5,14 +5,14 @@
   "version": "0.1.0",
   "author": "ash",
   "license": "MIT",
-  "description": "Local voxtype talk-time panel with a 14-day chart.",
+  "description": "Local voxtype talk-time panel with destinations and a 14-day chart.",
   "kinds": ["bar-widget"],
   "entryPoints": {
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
     "displayName": "Vox Board",
-    "description": "Today's words and a 14-day talk chart.",
+    "description": "Today's words, where they landed, and a 14-day talk chart.",
     "category": "Info",
     "allowMultiple": false,
     "defaultSection": "center"

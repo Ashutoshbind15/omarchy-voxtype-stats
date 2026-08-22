@@ -3,6 +3,14 @@
 
 var CHART_SPAN = 14
 var DAYS_CAP = 42
+var DESTINATIONS = [
+  { id: "browser", label: "Browser" },
+  { id: "editor", label: "Editor" },
+  { id: "terminal", label: "Terminal" },
+  { id: "chat", label: "Chat" },
+  { id: "agent", label: "Agent" },
+  { id: "other", label: "Other" }
+]
 
 function toInt(value) {
   var n = Math.floor(Number(value))
@@ -38,8 +46,111 @@ function paceWpm(pacedWords, seconds) {
   return Math.floor(toInt(pacedWords) * 60 / spoken)
 }
 
+function emptyDestinations() {
+  var out = []
+  for (var i = 0; i < DESTINATIONS.length; i++) {
+    out.push({
+      id: DESTINATIONS[i].id,
+      label: DESTINATIONS[i].label,
+      words: 0,
+      takes: 0,
+      seconds: 0
+    })
+  }
+  return out
+}
+
 function emptySnapshot() {
-  return { words: 0, wpm: 0, seconds: 0, takes: 0, pacedWords: 0, date: "", days: [] }
+  return {
+    words: 0,
+    wpm: 0,
+    seconds: 0,
+    takes: 0,
+    pacedWords: 0,
+    date: "",
+    destinations: emptyDestinations(),
+    days: []
+  }
+}
+
+function normalizeDestinations(raw) {
+  var byId = {}
+  var list = Array.isArray(raw) ? raw : []
+  var i
+  for (i = 0; i < list.length; i++) {
+    var row = list[i]
+    if (!row || row.id == null || String(row.id) === "") continue
+    byId[String(row.id)] = row
+  }
+  var dests = []
+  for (i = 0; i < DESTINATIONS.length; i++) {
+    var src = byId[DESTINATIONS[i].id] || {}
+    dests.push({
+      id: DESTINATIONS[i].id,
+      label: DESTINATIONS[i].label,
+      words: toInt(src.words),
+      takes: toInt(src.takes),
+      seconds: toInt(src.seconds)
+    })
+  }
+  return dests
+}
+
+function destinationShares(model) {
+  var dests = normalizeDestinations(model && model.destinations)
+  var total = 0
+  var i
+  for (i = 0; i < dests.length; i++) total += dests[i].words
+
+  var rows = []
+  if (total <= 0) {
+    for (i = 0; i < dests.length; i++) {
+      rows.push({
+        id: dests[i].id,
+        label: dests[i].label,
+        words: dests[i].words,
+        takes: dests[i].takes,
+        seconds: dests[i].seconds,
+        pct: 0
+      })
+    }
+    return rows
+  }
+
+  var used = 0
+  for (i = 0; i < dests.length; i++) {
+    var exact = dests[i].words * 100 / total
+    var whole = Math.floor(exact)
+    rows.push({
+      id: dests[i].id,
+      label: dests[i].label,
+      words: dests[i].words,
+      takes: dests[i].takes,
+      seconds: dests[i].seconds,
+      pct: whole,
+      frac: exact - whole
+    })
+    used += whole
+  }
+
+  var remain = 100 - used
+  while (remain > 0) {
+    var best = -1
+    var bestFrac = -1
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].frac > bestFrac) {
+        bestFrac = rows[i].frac
+        best = i
+      }
+    }
+    if (best < 0) break
+    rows[best].pct += 1
+    rows[best].frac = -1
+    remain -= 1
+  }
+
+  for (i = 0; i < rows.length; i++) delete rows[i].frac
+  return rows
 }
 
 function normalizeDays(raw) {
@@ -75,6 +186,7 @@ function load(raw) {
   model.takes = toInt(obj.takes)
   model.pacedWords = toInt(obj.pacedWords)
   model.date = obj.date == null ? "" : String(obj.date)
+  model.destinations = normalizeDestinations(obj.destinations)
   model.days = normalizeDays(obj.days)
   if (typeof obj.wpm === "number") model.wpm = toInt(Math.round(obj.wpm))
   else model.wpm = paceWpm(model.pacedWords || model.words, model.seconds)
@@ -172,6 +284,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     CHART_SPAN: CHART_SPAN,
     DAYS_CAP: DAYS_CAP,
+    DESTINATIONS: DESTINATIONS,
     load: load,
     paceWpm: paceWpm,
     trimDays: trimDays,
@@ -179,6 +292,7 @@ if (typeof module !== "undefined") {
     peakWords: peakWords,
     voiceDays: voiceDays,
     talkLabel: talkLabel,
-    addDays: addDays
+    addDays: addDays,
+    destinationShares: destinationShares
   }
 }
