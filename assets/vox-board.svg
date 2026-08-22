@@ -1,3 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <path fill="#000000" d="M3 5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-2.5 3.5V12H5a2 2 0 0 1-2-2V5zm9 5.5h2.5v8.5h-2.5V10.5zm3-2h2.5v10.5h-2.5V8.5zm3-3.5h2.5v14h-2.5V5z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" color="currentColor">
+  <path stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M1.7 13C3.2 13 3.4 7.4 5.1 7.4C6.8 7.4 6.8 16.8 8.6 16.8C10.2 16.8 10.4 10 12 9.2"/>
+  <rect x="13.05" y="8.3" width="2.55" height="9.5" rx="1.25" fill="currentColor"/>
+  <rect x="16.25" y="5.3" width="2.55" height="12.5" rx="1.25" fill="currentColor"/>
+  <rect x="19.45" y="3.1" width="2.7" height="14.7" rx="1.25" fill="currentColor"/>
 </svg>

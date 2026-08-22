@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Ui
 import "StatsModel.js" as Stats
 
 // Last two weeks of daily words. Bars only — the caption names the
@@ -13,6 +14,8 @@ Item {
   property color foreground: Color.foreground
   property string fontFamily: Style.font.family
 
+  readonly property color dim: Qt.darker(root.foreground, 1.55)
+  readonly property color trackColor: Style.selectedFillFor(root.foreground, Color.accent)
   readonly property string todayKey: Qt.formatDate(new Date(), "yyyy-MM-dd")
   readonly property int span: 14
   readonly property real chartHeight: Style.space(72)
@@ -59,13 +62,11 @@ Item {
     width: parent.width
     spacing: Style.space(8)
 
-    Text {
+    PanelSectionHeader {
       width: parent.width
-      text: "Last 14 days"
-      color: root.foreground
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.body
-      font.bold: true
+      text: "LAST 14 DAYS"
+      foreground: root.foreground
+      fontFamily: root.fontFamily
     }
 
     Row {
@@ -82,10 +83,15 @@ Item {
           width: root.barWidth
           height: bars.height
 
+          readonly property bool selected: modelData.date === root.selectedDate
+          readonly property bool today: modelData.date === root.todayKey
+
           Rectangle {
             anchors.fill: parent
-            radius: 2
-            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.07)
+            radius: Style.cornerRadius > 0 ? Math.min(Style.cornerRadius, width / 2) : 0
+            color: dayMouse.containsMouse
+              ? Style.hoverFillFor(root.foreground, Color.accent)
+              : root.trackColor
           }
 
           Rectangle {
@@ -97,27 +103,25 @@ Item {
               if (words <= 0) return 0
               return Math.max(3, Math.round(parent.height * words / root.peakWords))
             }
-            radius: 2
-            color: Qt.rgba(
-              root.foreground.r, root.foreground.g, root.foreground.b,
-              modelData.date === root.selectedDate ? 0.92
-                : (modelData.date === root.todayKey ? 0.7 : 0.38)
-            )
+            radius: Style.cornerRadius > 0 ? Math.min(Style.cornerRadius, width / 2) : 0
+            color: selected
+              ? Style.selectedStateColor(root.foreground, Color.accent)
+              : (today ? root.foreground : Util.alpha(root.foreground, 0.55))
           }
 
           Rectangle {
-            visible: modelData.date === root.todayKey
+            visible: today
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: -Style.space(3)
             width: Math.min(parent.width, Style.space(6))
             height: Style.space(2)
-            radius: 1
-            color: root.foreground
-            opacity: 0.7
+            radius: Style.cornerRadius > 0 ? height / 2 : 0
+            color: Style.selectedStateColor(root.foreground, Color.accent)
           }
 
           MouseArea {
+            id: dayMouse
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
@@ -131,8 +135,7 @@ Item {
     Text {
       width: parent.width
       text: root.voiceDays + (root.voiceDays === 1 ? " voice day" : " voice days")
-      color: root.foreground
-      opacity: 0.7
+      color: root.dim
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
     }
@@ -140,8 +143,7 @@ Item {
     Text {
       width: parent.width
       text: root.dayCaption()
-      color: root.foreground
-      opacity: 0.55
+      color: Qt.darker(root.foreground, 1.9)
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
     }

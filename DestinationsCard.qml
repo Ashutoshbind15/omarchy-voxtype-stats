@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Ui
 import "StatsModel.js" as Stats
 
 // Today's words by where the focused window was when the take started.
@@ -11,6 +12,8 @@ Item {
   property color foreground: Color.foreground
   property string fontFamily: Style.font.family
 
+  readonly property color dim: Qt.darker(root.foreground, 1.55)
+  readonly property color trackColor: Style.selectedFillFor(root.foreground, Color.accent)
   readonly property var shares: Stats.destinationShares({ destinations: root.destinations })
   property string selectedId: ""
 
@@ -22,13 +25,11 @@ Item {
     width: parent.width
     spacing: Style.space(8)
 
-    Text {
+    PanelSectionHeader {
       width: parent.width
-      text: "Landed in"
-      color: root.foreground
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.body
-      font.bold: true
+      text: "LANDED IN"
+      foreground: root.foreground
+      fontFamily: root.fontFamily
     }
 
     Repeater {
@@ -39,13 +40,16 @@ Item {
         width: column.width
         implicitHeight: Math.max(nameLabel.implicitHeight, countLabel.implicitHeight) + Style.space(10)
 
-        readonly property bool active: rowMouse.containsMouse || root.selectedId === modelData.id
+        readonly property bool selected: root.selectedId === modelData.id
 
         Rectangle {
           anchors.fill: parent
           radius: Style.cornerRadius
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b,
-            active ? 0.10 : 0)
+          color: selected
+            ? Style.selectedFillFor(root.foreground, Color.accent)
+            : (rowMouse.containsMouse
+              ? Style.hoverFillFor(root.foreground, Color.accent)
+              : "transparent")
         }
 
         Text {
@@ -54,7 +58,9 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(70)
           text: modelData.label
-          color: root.foreground
+          color: rowMouse.containsMouse
+            ? Style.hoverStateColor(root.foreground, Color.accent)
+            : root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
         }
@@ -67,17 +73,16 @@ Item {
           anchors.rightMargin: Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
           height: Style.space(6)
-          radius: height / 2
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.12)
+          radius: Style.cornerRadius > 0 ? height / 2 : 0
+          color: root.trackColor
 
           Rectangle {
             width: Math.round(parent.width * (Number(modelData.pct || 0) / 100))
             height: parent.height
             radius: parent.radius
-            color: Qt.rgba(
-              root.foreground.r, root.foreground.g, root.foreground.b,
-              modelData.id === root.selectedId ? 0.92 : 0.55
-            )
+            color: selected
+              ? Style.selectedStateColor(root.foreground, Color.accent)
+              : Util.alpha(root.foreground, 0.55)
           }
         }
 
@@ -88,8 +93,7 @@ Item {
           width: Style.space(36)
           horizontalAlignment: Text.AlignRight
           text: String(modelData.words || 0)
-          color: root.foreground
-          opacity: 0.7
+          color: root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
         }

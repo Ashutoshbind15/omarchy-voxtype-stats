@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import qs.Commons
@@ -137,22 +136,9 @@ BarWidget {
         height: Style.bar.iconCanvas
         anchors.verticalCenter: parent.verticalCenter
 
-        Image {
-          id: mark
+        VoxMark {
           anchors.fill: parent
-          source: Qt.resolvedUrl("assets/vox-board.svg")
-          sourceSize.width: Math.round(width * 2)
-          sourceSize.height: Math.round(height * 2)
-          fillMode: Image.PreserveAspectFit
-          visible: false
-          layer.enabled: true
-        }
-
-        MultiEffect {
-          anchors.fill: mark
-          source: mark
-          colorization: 1.0
-          colorizationColor: button.foreground
+          color: button.foreground
         }
       }
 

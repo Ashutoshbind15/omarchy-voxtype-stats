@@ -18,6 +18,7 @@ Panel {
   readonly property var days: hostWidget && "days" in hostWidget ? hostWidget.days : []
   readonly property var destinations: hostWidget && "destinations" in hostWidget ? hostWidget.destinations : []
   readonly property color contentForeground: bar ? bar.foreground : Color.foreground
+  readonly property color contentDim: Qt.darker(contentForeground, 1.55)
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
 
   function open() {
@@ -88,11 +89,12 @@ Panel {
 
             Text {
               width: parent.width
-              text: "words today"
-              color: root.contentForeground
-              opacity: 0.7
+              text: "WORDS TODAY"
+              color: root.contentDim
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.caption
+              font.bold: true
+              font.letterSpacing: 1.2
               horizontalAlignment: Text.AlignHCenter
             }
           }
@@ -113,14 +115,19 @@ Panel {
 
             Text {
               width: parent.width
-              text: "words per minute"
-              color: root.contentForeground
-              opacity: 0.7
+              text: "WORDS PER MINUTE"
+              color: root.contentDim
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.caption
+              font.bold: true
+              font.letterSpacing: 1.2
               horizontalAlignment: Text.AlignHCenter
             }
           }
+        }
+
+        PanelSeparator {
+          foreground: root.contentForeground
         }
 
         DestinationsCard {
@@ -128,6 +135,10 @@ Panel {
           destinations: root.destinations
           foreground: root.contentForeground
           fontFamily: root.contentFontFamily
+        }
+
+        PanelSeparator {
+          foreground: root.contentForeground
         }
 
         DaysChart {
