@@ -5,7 +5,7 @@ import qs.Commons
 import qs.Ui
 import "StatsModel.js" as Stats
 
-// Icon + today's words on the bar; left-click opens the panel.
+// Talk-time icon on the bar; left-click opens the panel.
 // The collector owns the snapshot under XDG_STATE_HOME.
 BarWidget {
   id: root
@@ -49,7 +49,6 @@ BarWidget {
     root.togglePanel()
   }
 
-  readonly property real openPanelIndicatorWidth: countLabel.implicitWidth
   readonly property real openPanelIndicatorHeight: Math.max(Style.space(10), Math.round(Style.bar.iconSlot * 0.55))
   readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
 
@@ -117,48 +116,20 @@ BarWidget {
     }
   }
 
-  WidgetButton {
+  BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: String(root.count)
     tooltipText: "Voxtype stats"
-    labelVisible: false
-    hasVisualContent: true
-    horizontalMargin: 8.75
-    verticalPadding: 8.75
-    fixedWidth: contentRow.implicitWidth + button.scaledHorizontalMargin * 2
+    iconComponent: Component {
+      TalkMark {
+        color: button.foreground
+      }
+    }
 
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.LeftButton)
         root.togglePanel()
-    }
-
-    Row {
-      id: contentRow
-      anchors.centerIn: parent
-      spacing: Style.space(6)
-
-      Item {
-        width: Style.bar.iconCanvas
-        height: Style.bar.iconCanvas
-        anchors.verticalCenter: parent.verticalCenter
-
-        TalkMark {
-          anchors.fill: parent
-          color: button.foreground
-        }
-      }
-
-      Text {
-        id: countLabel
-        anchors.verticalCenter: parent.verticalCenter
-        text: String(root.count)
-        color: button.foreground
-        font.family: button.fontFamily
-        font.pixelSize: button.fontSize
-        renderType: Text.NativeRendering
-      }
     }
   }
 }

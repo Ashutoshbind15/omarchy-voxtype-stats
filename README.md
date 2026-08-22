@@ -4,6 +4,10 @@ Local voxtype talk-time on the Omarchy bar: today's words, pace, where takes lan
 
 It is a `bar-widget` with a nested panel. It does not replace the Dictation indicator.
 
+![Voxtype Stats across three Omarchy themes](assets/themes.png)
+
+The panel follows the active theme. Same layout, same counts, three palettes.
+
 ## Requirements
 
 - [Omarchy](https://omarchy.org) 4 (Quattro) — Quickshell bar
@@ -85,7 +89,7 @@ omarchy-shell shell summon io.github.ashutoshbind15.omarchy-voxtype-stats '{}'
 omarchy-shell shell hide io.github.ashutoshbind15.omarchy-voxtype-stats
 ```
 
-The bar shows today's word count. The panel shows words, WPM, six destination buckets (Browser, Editor, Terminal, Chat, Agent, Other), and the last 14 days. Daily rows are kept for 42 days.
+The bar shows the talk-time icon. The panel shows today's words, WPM, six destination buckets (Browser, Editor, Terminal, Chat, Agent, Other), and the last 14 days. Daily rows are kept for 42 days.
 
 Destinations come from the Hyprland class at recording start. Super+agent windows (`org.omarchy.agent`) land in Agent. A CLI agent inside a normal terminal stays Terminal.
 
