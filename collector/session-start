@@ -2,9 +2,14 @@
 # voxtype pre_recording: stamp take start and the focused Hyprland class.
 # Class only — never titles. Two-line file so post_process can attribute words.
 set +e
+umask 077
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=paths.sh
+. "$here/paths.sh"
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-dir="${runtime}/ash.vox-board"
+dir="${runtime}/${PLUGIN_ID}"
 mkdir -p "$dir" 2>/dev/null || exit 0
 
 epoch=$(date +%s)

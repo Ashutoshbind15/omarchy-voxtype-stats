@@ -4,6 +4,8 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=../collector/paths.sh
+. "$ROOT/collector/paths.sh"
 TODAY=2026-08-22
 failed=0
 
@@ -194,15 +196,15 @@ runtime=$(mktemp -d)
 cleanup() { rm -rf "$tmpdir" "$runtime"; }
 trap cleanup EXIT
 
-mkdir -p "$tmpdir/ash.vox-board" "$runtime/ash.vox-board"
-printf '%s\n' '{"schemaVersion":1,"words":0,"seconds":0,"pacedWords":0,"wpm":0}' > "$tmpdir/ash.vox-board/session.json"
+mkdir -p "$tmpdir/$PLUGIN_ID" "$runtime/$PLUGIN_ID"
+printf '%s\n' '{"schemaVersion":1,"words":0,"seconds":0,"pacedWords":0,"wpm":0}' > "$tmpdir/$PLUGIN_ID/session.json"
 
-out=$(printf 'hello world\n' | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" VOX_BOARD_TODAY="$TODAY" "$ROOT/collector/log")
+out=$(printf 'hello world\n' | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" TALK_STATS_TODAY="$TODAY" "$ROOT/collector/log")
 [[ $out == "hello world" ]] || fail "collector echoes stdin unchanged"
-[[ $(python3 -c "import json;print(json.load(open('$tmpdir/ash.vox-board/session.json'))['words'])") == 2 ]] || fail "collector counts words"
+[[ $(python3 -c "import json;print(json.load(open('$tmpdir/$PLUGIN_ID/session.json'))['words'])") == 2 ]] || fail "collector counts words"
 
 # Seed 50 dummy days, then one take — overflow day must disappear.
-python3 - "$tmpdir/ash.vox-board/session.json" "$TODAY" <<'PY'
+python3 - "$tmpdir/$PLUGIN_ID/session.json" "$TODAY" <<'PY'
 import json, sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -216,9 +218,9 @@ for offset in range(49, -1, -1):
 seed = {"schemaVersion": 1, "date": today, "words": 10, "seconds": 5, "pacedWords": 10, "wpm": 120, "takes": 1, "days": days}
 Path(sys.argv[1]).write_text(json.dumps(seed) + "\n")
 PY
-printf '%s\n%s\n' "$(date +%s)" "google-chrome" > "$runtime/ash.vox-board/take-start"
-printf 'one two\n' | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" VOX_BOARD_TODAY="$TODAY" "$ROOT/collector/log" >/dev/null
-python3 - "$tmpdir/ash.vox-board/session.json" <<'PY'
+printf '%s\n%s\n' "$(date +%s)" "google-chrome" > "$runtime/$PLUGIN_ID/take-start"
+printf 'one two\n' | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" TALK_STATS_TODAY="$TODAY" "$ROOT/collector/log" >/dev/null
+python3 - "$tmpdir/$PLUGIN_ID/session.json" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
 assert len(data["days"]) == 42, data["days"]
@@ -232,9 +234,9 @@ print("collector 42-day cap + destination")
 PY
 pass "collector: stdin + 42-day cap + destination"
 
-printf '%s\n%s\n' "$(date +%s)" "org.omarchy.agent" > "$runtime/ash.vox-board/take-start"
-printf 'talk to the agent please\n' | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" VOX_BOARD_TODAY="$TODAY" "$ROOT/collector/log" >/dev/null
-python3 - "$tmpdir/ash.vox-board/session.json" <<'PY'
+printf '%s\n%s\n' "$(date +%s)" "org.omarchy.agent" > "$runtime/$PLUGIN_ID/take-start"
+printf 'talk to the agent please\n' | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" TALK_STATS_TODAY="$TODAY" "$ROOT/collector/log" >/dev/null
+python3 - "$tmpdir/$PLUGIN_ID/session.json" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
 by_id = {row["id"]: row for row in data["destinations"]}
@@ -243,6 +245,29 @@ assert by_id["browser"]["words"] == 2
 print("collector agent class")
 PY
 pass "collector: org.omarchy.agent → agent"
+
+# If python3 cannot run, the stub writer must not wipe days or destinations.
+fakebin=$(mktemp -d)
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$fakebin/python3"
+chmod +x "$fakebin/python3"
+python3 - "$tmpdir/$PLUGIN_ID/session.json" <<'PY'
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1]))
+data["days"] = [{"date": "2026-08-21", "words": 77, "takes": 2, "seconds": 20}]
+data["destinations"][0]["words"] = 42
+Path(sys.argv[1]).write_text(json.dumps(data) + "\n")
+PY
+printf 'should stay\n' | env PATH="$fakebin:$PATH" XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$runtime" TALK_STATS_TODAY="$TODAY" "$ROOT/collector/log" >/dev/null
+python3 - "$tmpdir/$PLUGIN_ID/session.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+assert any(row["words"] == 77 for row in data["days"]), data
+assert data["destinations"][0]["words"] == 42, data["destinations"]
+print("collector python-fail keeps rollup")
+PY
+pass "collector: python failure keeps days and destinations"
+rm -rf "$fakebin"
 
 if [ "$failed" -ne 0 ]; then
   echo "failed"

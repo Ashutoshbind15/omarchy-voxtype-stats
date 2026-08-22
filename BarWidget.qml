@@ -9,7 +9,7 @@ import "StatsModel.js" as Stats
 // The collector owns the snapshot under XDG_STATE_HOME.
 BarWidget {
   id: root
-  moduleName: "ash.vox-board"
+  moduleName: "io.github.ashutoshbind15.omarchy-voxtype-stats"
 
   property int count: 0
   property int wpm: 0
@@ -19,7 +19,7 @@ BarWidget {
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")
-  readonly property string stateDir: stateHome + "/ash.vox-board"
+  readonly property string stateDir: stateHome + "/io.github.ashutoshbind15.omarchy-voxtype-stats"
   readonly property string statePath: stateDir + "/session.json"
 
   function apply(raw) {
@@ -43,6 +43,10 @@ BarWidget {
 
   function togglePanel() {
     if (panelLoader.item) panelLoader.item.toggle()
+  }
+
+  function toggle() {
+    root.togglePanel()
   }
 
   readonly property real openPanelIndicatorWidth: countLabel.implicitWidth
@@ -92,9 +96,13 @@ BarWidget {
     }
   }
 
+  // One-shot, same FileView startup race as omarchy.weather: the first
+  // read can miss a file that appears after mkdir. FileView watchChanges
+  // owns later updates — this is not a poll loop.
   Timer {
     interval: 1500
     running: true
+    repeat: false
     onTriggered: sessionFile.reload()
   }
 
@@ -114,7 +122,7 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: String(root.count)
-    tooltipText: "Vox board"
+    tooltipText: "Voxtype stats"
     labelVisible: false
     hasVisualContent: true
     horizontalMargin: 8.75
@@ -136,7 +144,7 @@ BarWidget {
         height: Style.bar.iconCanvas
         anchors.verticalCenter: parent.verticalCenter
 
-        VoxMark {
+        TalkMark {
           anchors.fill: parent
           color: button.foreground
         }

@@ -1,5 +1,5 @@
 // Qt-free snapshot math. QML imports this; node requires it
-// (test/vox-board-test.sh).
+// (test/talk-stats-test.sh).
 
 var CHART_SPAN = 14
 var DAYS_CAP = 42

@@ -5,7 +5,7 @@ import qs.Ui
 // Popup for today's words, WPM, where they landed, and the last two weeks.
 Panel {
   id: root
-  moduleName: "ash.vox-board"
+  moduleName: "io.github.ashutoshbind15.omarchy-voxtype-stats"
   manageIpc: false
 
   property var anchorItem: null

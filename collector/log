@@ -3,9 +3,10 @@
 # today's total, fold speaking time into WPM, classify the focused window,
 # and keep a 42-day rollup.
 set +e
+umask 077
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-tmp=$(mktemp -p "${runtime:-/tmp}" vox-words.XXXXXX 2>/dev/null)
+tmp=$(mktemp -p "${runtime:-/tmp}" talk-words.XXXXXX 2>/dev/null)
 if [ -z "$tmp" ] || [ ! -f "$tmp" ]; then
   cat
   exit 0
@@ -25,7 +26,10 @@ json_int() {
 now=$(date +%s)
 start=""
 class=""
-start_file="${runtime}/ash.vox-board/take-start"
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=paths.sh
+. "$here/paths.sh"
+start_file="${runtime}/${PLUGIN_ID}/take-start"
 if [ -f "$start_file" ]; then
   start=$(sed -n '1p' "$start_file" 2>/dev/null | tr -dc '0-9')
   class=$(sed -n '2p' "$start_file" 2>/dev/null | tr -d '\r')
@@ -50,7 +54,7 @@ if [ -n "$start" ] && [ "$start" -gt 0 ] 2>/dev/null; then
 fi
 
 state_home="${XDG_STATE_HOME:-${HOME}/.local/state}"
-dir="${state_home}/ash.vox-board"
+dir="${state_home}/${PLUGIN_ID}"
 mkdir -p "$dir" 2>/dev/null
 session="${dir}/session.json"
 
@@ -80,15 +84,17 @@ write_plain() {
     wpm=$((paced * 60 / total_seconds))
   fi
 
-  umask 077
   printf '{"schemaVersion":1,"words":%s,"seconds":%s,"pacedWords":%s,"wpm":%s}\n' \
     "$total" "$total_seconds" "$paced" "$wpm" > "${session}.tmp" 2>/dev/null
   mv -f "${session}.tmp" "$session" 2>/dev/null
 }
 
-here=$(cd "$(dirname "$0")" && pwd)
 if ! python3 "$here/update.py" "$session" "$words" "$seconds" "$class"; then
-  write_plain
+  # A stub overwrite would drop days and destinations. Only seed when the
+  # snapshot is missing; one lost take is cheaper than wiping the rollup.
+  if [ ! -f "$session" ]; then
+    write_plain
+  fi
 fi
 
 exit 0

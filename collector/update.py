@@ -195,11 +195,16 @@ def write_snapshot(path, data):
     session_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = session_path.with_name(session_path.name + ".tmp")
     tmp.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
+    tmp.chmod(0o600)
     tmp.replace(session_path)
+    try:
+        session_path.chmod(0o600)
+    except OSError:
+        pass
 
 
 def today_key():
-    override = os.environ.get("VOX_BOARD_TODAY")
+    override = os.environ.get("TALK_STATS_TODAY")
     if override:
         return override
     return datetime.now().date().isoformat()
