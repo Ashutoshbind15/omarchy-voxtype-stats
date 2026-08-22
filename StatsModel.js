@@ -3,6 +3,12 @@
 
 var CHART_SPAN = 14
 var DAYS_CAP = 42
+// Keep in lockstep with collector/update.py. Reject a snapshot that cannot
+// be a 42-day counts file, and bound the arrays we walk even if it sneaks
+// through JSON.parse.
+var SNAPSHOT_MAX_BYTES = 65536
+var DAYS_LOAD_CAP = 256
+var DEST_LOAD_CAP = 32
 var DESTINATIONS = [
   { id: "browser", label: "Browser" },
   { id: "editor", label: "Editor" },
@@ -77,10 +83,12 @@ function normalizeDestinations(raw) {
   var byId = {}
   var list = Array.isArray(raw) ? raw : []
   var i
-  for (i = 0; i < list.length; i++) {
+  var n = list.length > DEST_LOAD_CAP ? DEST_LOAD_CAP : list.length
+  for (i = 0; i < n; i++) {
     var row = list[i]
     if (!row || row.id == null || String(row.id) === "") continue
     byId[String(row.id)] = row
+    if (Object.keys(byId).length >= DESTINATIONS.length) break
   }
   var dests = []
   for (i = 0; i < DESTINATIONS.length; i++) {
@@ -156,7 +164,8 @@ function destinationShares(model) {
 function normalizeDays(raw) {
   var days = []
   var list = Array.isArray(raw) ? raw : []
-  for (var i = 0; i < list.length; i++) {
+  var n = list.length > DAYS_LOAD_CAP ? DAYS_LOAD_CAP : list.length
+  for (var i = 0; i < n; i++) {
     var row = list[i]
     if (!row || row.date == null || String(row.date) === "") continue
     days.push({
@@ -165,6 +174,7 @@ function normalizeDays(raw) {
       takes: toInt(row.takes),
       seconds: toInt(row.seconds)
     })
+    if (days.length >= DAYS_CAP) break
   }
   return days
 }
@@ -173,6 +183,7 @@ function load(raw) {
   var model = emptySnapshot()
   var obj = raw
   if (typeof raw === "string") {
+    if (raw.length > SNAPSHOT_MAX_BYTES) return model
     try {
       obj = raw === "" ? null : JSON.parse(raw)
     } catch (e) {
@@ -201,7 +212,8 @@ function trimDays(days, todayKey, cap) {
   cutoff.setDate(cutoff.getDate() - (keep - 1))
   var kept = []
   var list = Array.isArray(days) ? days : []
-  for (var i = 0; i < list.length; i++) {
+  var n = list.length > DAYS_LOAD_CAP ? DAYS_LOAD_CAP : list.length
+  for (var i = 0; i < n; i++) {
     var row = list[i]
     var stamp = row && parseKey(row.date)
     if (!stamp || stamp < cutoff) continue
@@ -213,6 +225,7 @@ function trimDays(days, todayKey, cap) {
     })
   }
   kept.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0) })
+  if (kept.length > keep) kept = kept.slice(kept.length - keep)
   return kept
 }
 
@@ -284,6 +297,9 @@ if (typeof module !== "undefined") {
   module.exports = {
     CHART_SPAN: CHART_SPAN,
     DAYS_CAP: DAYS_CAP,
+    SNAPSHOT_MAX_BYTES: SNAPSHOT_MAX_BYTES,
+    DAYS_LOAD_CAP: DAYS_LOAD_CAP,
+    DEST_LOAD_CAP: DEST_LOAD_CAP,
     DESTINATIONS: DESTINATIONS,
     load: load,
     paceWpm: paceWpm,

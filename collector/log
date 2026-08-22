@@ -5,19 +5,39 @@
 set +e
 umask 077
 
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=paths.sh
+. "$here/paths.sh"
+
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+tmp=""
+cleanup() {
+  if [ -n "${tmp:-}" ]; then
+    rm -f "$tmp"
+    tmp=""
+  fi
+}
+# voxtype's timeout_ms (and Ctrl-C / TERM) must not leave the 0600 transcript
+# behind in $XDG_RUNTIME_DIR.
+trap cleanup EXIT
+trap 'cleanup; exit 0' INT TERM HUP
+
 tmp=$(mktemp -p "${runtime:-/tmp}" talk-words.XXXXXX 2>/dev/null)
 if [ -z "$tmp" ] || [ ! -f "$tmp" ]; then
   cat
   exit 0
 fi
 
-cat > "$tmp"
-cat "$tmp"
+# Echo all stdin; store at most MAX_STDIN_BYTES so a huge take cannot fill
+# the runtime filesystem. Count only what we stored.
+{
+  head -c "${MAX_STDIN_BYTES:-262144}" | tee "$tmp"
+  cat
+}
 
 words=$(wc -w < "$tmp" 2>/dev/null | tr -dc '0-9')
 [ -n "$words" ] || words=0
-rm -f "$tmp"
+cleanup
 
 json_int() {
   sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p" "$2" 2>/dev/null | head -n1
@@ -26,9 +46,6 @@ json_int() {
 now=$(date +%s)
 start=""
 class=""
-here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=paths.sh
-. "$here/paths.sh"
 start_file="${runtime}/${PLUGIN_ID}/take-start"
 if [ -f "$start_file" ]; then
   start=$(sed -n '1p' "$start_file" 2>/dev/null | tr -dc '0-9')

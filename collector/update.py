@@ -8,6 +8,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 DAYS_CAP = 42
+# Keep in lockstep with StatsModel.js. Reject a snapshot that cannot be a
+# 42-day counts file, and bound the arrays we walk even if it sneaks through.
+SNAPSHOT_MAX_BYTES = 65536
+DAYS_LOAD_CAP = 256
+DEST_LOAD_CAP = 32
 
 # Fixed buckets only. Match Hyprland class tokens (split on non-alnum), not
 # loose substrings. Agent is the one extra preset: Omarchy stamps a single
@@ -74,9 +79,15 @@ def empty_destinations():
 def normalize_destinations(raw):
     by_id = {}
     if isinstance(raw, list):
-        for row in raw:
+        for index, row in enumerate(raw):
+            if index >= DEST_LOAD_CAP:
+                break
             if isinstance(row, dict) and row.get("id"):
-                by_id[str(row["id"])] = row
+                dest_id = str(row["id"])
+                if dest_id in DEST_IDS:
+                    by_id[dest_id] = row
+            if len(by_id) >= len(DEST_ORDER):
+                break
     dests = []
     for dest_id, label in DEST_ORDER:
         row = by_id.get(dest_id) or {}
@@ -102,9 +113,20 @@ def bump_destination(dests, dest_id, words, seconds):
     return dests
 
 
+def read_capped(path, limit=SNAPSHOT_MAX_BYTES):
+    with open(path, "rb") as fh:
+        blob = fh.read(limit + 1)
+    if len(blob) > limit:
+        return None
+    return blob
+
+
 def load_snapshot(path):
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        blob = read_capped(path)
+        if blob is None:
+            return {}
+        data = json.loads(blob.decode("utf-8"))
         if isinstance(data, dict):
             return data
     except Exception:
@@ -126,7 +148,10 @@ def trim_days(days, today_key, cap=DAYS_CAP):
     y, m, d = (int(part) for part in today_key.split("-"))
     cutoff = datetime(y, m, d) - timedelta(days=cap - 1)
     kept = []
-    for row in days:
+    raw = days if isinstance(days, list) else []
+    for index, row in enumerate(raw):
+        if index >= DAYS_LOAD_CAP:
+            break
         try:
             parts = [int(part) for part in str(row["date"]).split("-")]
             stamp = datetime(parts[0], parts[1], parts[2])
@@ -135,6 +160,8 @@ def trim_days(days, today_key, cap=DAYS_CAP):
         if stamp >= cutoff:
             kept.append(row)
     kept.sort(key=lambda row: row["date"])
+    if len(kept) > cap:
+        kept = kept[-cap:]
     return kept
 
 
@@ -150,7 +177,9 @@ def apply_take(data, inc_words, inc_seconds, today, destination=""):
     days = []
     raw_days = data.get("days")
     if isinstance(raw_days, list):
-        for row in raw_days:
+        for index, row in enumerate(raw_days):
+            if index >= DAYS_LOAD_CAP:
+                break
             if not isinstance(row, dict) or not row.get("date"):
                 continue
             days.append({

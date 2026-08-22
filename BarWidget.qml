@@ -31,6 +31,11 @@ BarWidget {
     destinations = next.destinations
   }
 
+  function reloadSnapshot() {
+    snapshotRead.running = false
+    snapshotRead.running = true
+  }
+
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
 
   function open() {
@@ -75,23 +80,34 @@ BarWidget {
     id: ensureDir
     running: true
     command: ["mkdir", "-p", root.stateDir]
-    onExited: sessionFile.reload()
+    onExited: root.reloadSnapshot()
   }
 
+  // Watch only — FileView would otherwise slurp an oversized snapshot into
+  // the long-lived shell. Reads go through a byte-capped Process.
   FileView {
     id: sessionFile
     path: root.statePath
     watchChanges: true
-    atomicWrites: true
+    preload: false
     printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.apply(text())
-    onLoadFailed: {
-      root.count = 0
-      root.wpm = 0
-      root.seconds = 0
-      root.days = []
-      root.destinations = []
+    onFileChanged: root.reloadSnapshot()
+  }
+
+  Process {
+    id: snapshotRead
+    running: false
+    command: ["head", "-c", String(Stats.SNAPSHOT_MAX_BYTES + 1), root.statePath]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var raw = String(text || "")
+        if (raw.length > Stats.SNAPSHOT_MAX_BYTES) {
+          root.apply("")
+          return
+        }
+        root.apply(raw)
+      }
     }
   }
 
@@ -102,7 +118,7 @@ BarWidget {
     interval: 1500
     running: true
     repeat: false
-    onTriggered: sessionFile.reload()
+    onTriggered: root.reloadSnapshot()
   }
 
   Loader {

@@ -74,6 +74,23 @@ assert.strictEqual(empty.days.length, 0)
 assert.strictEqual(empty.destinations.length, 6)
 assert.strictEqual(empty.destinations[4].id, "agent")
 
+assert.strictEqual(Stats.load("x".repeat(Stats.SNAPSHOT_MAX_BYTES + 1)).words, 0)
+assert.strictEqual(Stats.load("x".repeat(Stats.SNAPSHOT_MAX_BYTES + 1)).days.length, 0)
+const fatDays = []
+for (var fat = 0; fat < 400; fat++) {
+  fatDays.push({ date: add(-fat), words: 1, takes: 1, seconds: 1 })
+}
+const loadedFat = Stats.load({ days: fatDays })
+assert.ok(loadedFat.days.length <= Stats.DAYS_CAP)
+assert.ok(loadedFat.days.length <= Stats.DAYS_LOAD_CAP)
+const fatDest = []
+for (var extra = 0; extra < 400; extra++) {
+  fatDest.push({ id: extra === 0 ? "browser" : "junk-" + extra, words: extra === 0 ? 7 : extra })
+}
+const loadedDest = Stats.load({ destinations: fatDest })
+assert.strictEqual(loadedDest.destinations.length, 6)
+assert.strictEqual(loadedDest.destinations[0].words, 7)
+
 const shares = Stats.destinationShares(Stats.load({
   destinations: [
     { id: "browser", words: 40 },
@@ -101,7 +118,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 today = sys.argv[2]
 sys.path.insert(0, str(root / "collector"))
-from update import apply_take, destination_id, trim_days, DAYS_CAP
+from update import apply_take, destination_id, load_snapshot, trim_days, DAYS_CAP, SNAPSHOT_MAX_BYTES
 
 # WPM holds when a take has words but no duration.
 first = apply_take({}, 10, 5, today)
@@ -187,9 +204,27 @@ rolled_dest = apply_take(more, 4, 2, "2026-08-23", "kitty")
 assert rolled_dest["destinations"][0]["words"] == 0
 assert rolled_dest["destinations"][2]["id"] == "terminal"
 assert rolled_dest["destinations"][2]["words"] == 4
+# Oversized or array-stuffed snapshots must not be walked wholesale.
+import tempfile
+with tempfile.TemporaryDirectory() as td:
+    p = Path(td) / "session.json"
+    p.write_bytes(b"{" + b"x" * (SNAPSHOT_MAX_BYTES + 8) + b"}")
+    assert load_snapshot(p) == {}
+    p.write_text('{"words": 9, "seconds": 1, "pacedWords": 9}\n')
+    assert load_snapshot(p)["words"] == 9
+
+fat_days = [{"date": today, "words": 1, "takes": 1, "seconds": 1} for _ in range(400)]
+capped = apply_take({"days": fat_days, "date": today, "words": 1, "seconds": 1, "takes": 1}, 1, 1, today)
+assert len(capped["days"]) <= DAYS_CAP
+fat_dests = [{"id": "junk-%s" % i, "words": i} for i in range(400)]
+fat_dests[0] = {"id": "browser", "words": 7, "takes": 1, "seconds": 1}
+landed_fat = apply_take({"destinations": fat_dests}, 2, 1, today, "google-chrome")
+assert len(landed_fat["destinations"]) == 6
+assert landed_fat["destinations"][0]["words"] == 9
+
 print("python update: wpm hold + 42-day trim + destinations")
 PY
-pass "python update: wpm hold + 42-day trim + destinations"
+pass "python update: wpm hold + 42-day trim + destinations + snapshot caps"
 
 tmpdir=$(mktemp -d)
 runtime=$(mktemp -d)
@@ -268,6 +303,50 @@ print("collector python-fail keeps rollup")
 PY
 pass "collector: python failure keeps days and destinations"
 rm -rf "$fakebin"
+
+# timeout/INT must not leave the 0600 transcript in $XDG_RUNTIME_DIR.
+clean_runtime=$(mktemp -d)
+yes "secret plaintext leftover" 2>/dev/null | env XDG_STATE_HOME="$tmpdir" XDG_RUNTIME_DIR="$clean_runtime" TALK_STATS_TODAY="$TODAY" \
+  timeout -k 0.2 0.15 "$ROOT/collector/log" >/dev/null 2>/dev/null || true
+leftovers=$(find "$clean_runtime" -name 'talk-words.*' 2>/dev/null || true)
+[[ -z "$leftovers" ]] || fail "timeout left talk-words temp: $leftovers"
+if grep -R -l -F "secret plaintext leftover" "$clean_runtime" >/dev/null 2>&1; then
+  fail "timeout left plaintext in runtime dir"
+else
+  pass "collector: timeout deletes stdin temp"
+fi
+rm -rf "$clean_runtime"
+
+# Huge stdin still echoes in full, is not stored whole, and does not linger.
+cap_tmp=$(mktemp -d)
+cap_run=$(mktemp -d)
+mkdir -p "$cap_tmp/$PLUGIN_ID" "$cap_run/$PLUGIN_ID"
+python3 - "$ROOT" "$cap_tmp" "$cap_run" "$TODAY" "$PLUGIN_ID" <<'PY'
+import json, os, subprocess, sys
+from pathlib import Path
+root, state, runtime, today, plugin = sys.argv[1:6]
+payload = ("word " * 80000).encode()
+assert len(payload) > 262144
+proc = subprocess.run(
+    [str(Path(root) / "collector" / "log")],
+    input=payload,
+    stdout=subprocess.PIPE,
+    env={
+        **os.environ,
+        "XDG_STATE_HOME": state,
+        "XDG_RUNTIME_DIR": runtime,
+        "TALK_STATS_TODAY": today,
+    },
+    check=False,
+)
+assert proc.stdout == payload, "echoes all stdin over the store cap"
+assert list(Path(runtime).glob("talk-words.*")) == [], Path(runtime).glob("talk-words.*")
+data = json.loads((Path(state) / plugin / "session.json").read_text())
+assert 0 < data["words"] < 80000, data["words"]
+print("collector stdin cap + leftover-free")
+PY
+pass "collector: stdin size cap + no leftover temp"
+rm -rf "$cap_tmp" "$cap_run"
 
 if [ "$failed" -ne 0 ]; then
   echo "failed"

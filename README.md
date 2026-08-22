@@ -95,9 +95,9 @@ Destinations come from the Hyprland class at recording start. Super+agent window
 
 ## Privacy
 
-- Snapshot: `~/.local/state/io.github.ashutoshbind15.omarchy-voxtype-stats/session.json` — counts, seconds, destination ids, day keys.
+- Snapshot: `~/.local/state/io.github.ashutoshbind15.omarchy-voxtype-stats/session.json` — counts, seconds, destination ids, day keys. The bar and collector refuse a file over 64 KiB and cap the day and destination arrays they walk.
 - Scratch: `$XDG_RUNTIME_DIR/io.github.ashutoshbind15.omarchy-voxtype-stats/take-start` — epoch + class.
-- The collector never writes the transcript, clipboard, or window titles. Stdin is counted in a 0600 temp file under `$XDG_RUNTIME_DIR` and deleted before the snapshot is updated.
+- The collector never writes the transcript, clipboard, or window titles. Stdin is counted in a 0600 temp file under `$XDG_RUNTIME_DIR` (first 256 KiB; the rest is still echoed) and deleted before the snapshot is updated. An EXIT/INT/TERM/HUP trap removes that file if voxtype's `timeout_ms` or a signal interrupts the hook.
 
 
 
@@ -123,7 +123,7 @@ rm -rf ~/.local/state/io.github.ashutoshbind15.omarchy-voxtype-stats
 ./test/talk-stats-test.sh
 ```
 
-Node checks `StatsModel.js`. Python and the collector check WPM hold, date rollover, the 42-day cap, destination tokens, stdin passthrough, and the python-failure path.
+Node checks `StatsModel.js`. Python and the collector check WPM hold, date rollover, the 42-day cap, destination tokens, stdin passthrough, stdin/snapshot size caps, temp-file cleanup on timeout, and the python-failure path.
 
 ## License
 
