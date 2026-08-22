@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
 # voxtype post_process: echo stdin unchanged, add this take's words to
-# the session total, write the total for the bar to display.
+# the session total under XDG_STATE_HOME so the count survives shell restarts.
 set +e
-
-tmp=""
-cleanup() {
-  [ -n "$tmp" ] && rm -f "$tmp"
-}
-trap cleanup EXIT
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 tmp=$(mktemp -p "${runtime:-/tmp}" vox-words.XXXXXX 2>/dev/null)
@@ -21,19 +15,22 @@ cat "$tmp"
 
 words=$(wc -w < "$tmp" 2>/dev/null | tr -dc '0-9')
 [ -n "$words" ] || words=0
+rm -f "$tmp"
 
-dir="$runtime/voxtype"
+state_home="${XDG_STATE_HOME:-${HOME}/.local/state}"
+dir="${state_home}/ash.vox-board"
 mkdir -p "$dir" 2>/dev/null
-session="$dir/session-words"
+session="${dir}/session.json"
 
 current=0
 if [ -f "$session" ]; then
-  current=$(tr -dc '0-9' < "$session" 2>/dev/null)
+  current=$(sed -n 's/.*"words"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$session" 2>/dev/null | head -n1)
   [ -n "$current" ] || current=0
 fi
 
 total=$((current + words))
-printf '%s\n' "$total" > "$session.tmp" 2>/dev/null
-mv -f "$session.tmp" "$session" 2>/dev/null
+umask 077
+printf '{"schemaVersion":1,"words":%s}\n' "$total" > "${session}.tmp" 2>/dev/null
+mv -f "${session}.tmp" "$session" 2>/dev/null
 
 exit 0

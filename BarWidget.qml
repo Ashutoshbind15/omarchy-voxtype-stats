@@ -5,28 +5,37 @@ import qs.Commons
 import qs.Ui
 
 // Number on the bar; left-click opens the words panel. The collector
-// owns the session total; this file only displays it and writes 0 on reset.
+// owns the session total under XDG_STATE_HOME; this file only displays
+// it and writes 0 on reset. Same FileView shape as clipboard / agents.
 BarWidget {
   id: root
   moduleName: "ash.vox-board"
 
   property int count: 0
 
-  readonly property string sessionPath: {
-    const xdg = Quickshell.env("XDG_RUNTIME_DIR")
-    if (xdg && xdg.length > 0)
-      return xdg + "/voxtype/session-words"
-    return "/run/user/1000/voxtype/session-words"
-  }
+  readonly property string home: Quickshell.env("HOME") || ""
+  readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")
+  readonly property string stateDir: stateHome + "/ash.vox-board"
+  readonly property string statePath: stateDir + "/session.json"
 
   function apply(raw) {
-    const n = parseInt(String(raw || "").trim(), 10)
-    count = isNaN(n) ? 0 : n
+    var n = 0
+    try {
+      var parsed = JSON.parse(String(raw || ""))
+      if (parsed && typeof parsed.words === "number")
+        n = Math.floor(parsed.words)
+    } catch (e) {
+    }
+    count = (!isFinite(n) || n < 0) ? 0 : n
+  }
+
+  function persist(n) {
+    count = n
+    sessionFile.setText(JSON.stringify({ schemaVersion: 1, words: n }) + "\n")
   }
 
   function reset() {
-    count = 0
-    sessionFile.setText("0\n")
+    persist(0)
   }
 
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
@@ -66,14 +75,30 @@ BarWidget {
   onBarChanged: injectPanel()
   onSettingsChanged: injectPanel()
 
+  Process {
+    id: ensureDir
+    running: true
+    command: ["mkdir", "-p", root.stateDir]
+    onExited: sessionFile.reload()
+  }
+
   FileView {
     id: sessionFile
-    path: root.sessionPath
+    path: root.statePath
     watchChanges: true
+    atomicWrites: true
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.apply(text())
     onLoadFailed: root.count = 0
+  }
+
+  // First FileView read can race shell startup; one delayed reload
+  // self-corrects.
+  Timer {
+    interval: 1500
+    running: true
+    onTriggered: sessionFile.reload()
   }
 
   Loader {
