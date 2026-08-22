@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "ash.vox-board",
+  "name": "Vox Board",
+  "version": "0.1.0",
+  "author": "ash",
+  "license": "MIT",
+  "description": "Session word count from voxtype takes.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Vox Board",
+    "description": "Words dictated this session.",
+    "category": "Info",
+    "allowMultiple": false,
+    "defaultSection": "center"
+  }
+}
