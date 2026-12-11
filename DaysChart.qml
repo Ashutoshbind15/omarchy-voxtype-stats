@@ -134,6 +134,7 @@ Item {
 
     Text {
       width: parent.width
+      textFormat: Text.PlainText
       text: root.voiceDays + (root.voiceDays === 1 ? " voice day" : " voice days")
       color: root.dim
       font.family: root.fontFamily
@@ -142,6 +143,7 @@ Item {
 
     Text {
       width: parent.width
+      textFormat: Text.PlainText
       text: root.dayCaption()
       color: Qt.darker(root.foreground, 1.9)
       font.family: root.fontFamily

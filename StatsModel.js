@@ -18,6 +18,10 @@ var DESTINATIONS = [
   { id: "other", label: "Other" }
 ]
 
+// Written by collector/history.py; see SOURCES / HISTORY_STATES in
+// collector/update.py. Anything else reads as "" (not checked yet).
+var HISTORY_STATES = ["on", "off", "paused", "unrecognized", "unavailable"]
+
 function toInt(value) {
   var n = Math.floor(Number(value))
   return isFinite(n) && n > 0 ? n : 0
@@ -74,6 +78,7 @@ function emptySnapshot() {
     takes: 0,
     pacedWords: 0,
     date: "",
+    history: "",
     destinations: emptyDestinations(),
     days: []
   }
@@ -197,6 +202,7 @@ function load(raw) {
   model.takes = toInt(obj.takes)
   model.pacedWords = toInt(obj.pacedWords)
   model.date = obj.date == null ? "" : String(obj.date)
+  model.history = HISTORY_STATES.indexOf(obj.history) >= 0 ? obj.history : ""
   model.destinations = normalizeDestinations(obj.destinations)
   model.days = normalizeDays(obj.days)
   if (typeof obj.wpm === "number") model.wpm = toInt(Math.round(obj.wpm))
@@ -283,6 +289,38 @@ function voiceDays(series) {
   return n
 }
 
+// The panel's one status line: whether live (streaming) dictation is counted.
+// text is a sentence; commands are shell lines shown on their own.
+function historyNote(history) {
+  if (history === "on")
+    return { text: "Counting from voxtype history, including live (streaming) dictation.", commands: [] }
+  if (history === "paused")
+    return {
+      text: "Voxtype history is paused, so live (streaming) dictation isn't counted. To count it again:",
+      commands: ["voxtype history resume"]
+    }
+  if (history === "unrecognized")
+    return {
+      text: "This voxtype's history format isn't recognized, so only batch takes are counted. Live (streaming) dictation isn't.",
+      commands: []
+    }
+  if (history === "off" || history === "unavailable")
+    return {
+      text: "Live (streaming) dictation isn't counted. To count it, turn on voxtype history, then restart voxtype. Voxtype then keeps the text for 2 days; this plugin keeps only counts.",
+      commands: ["voxtype history enable", "voxtype history retention 2"]
+    }
+  return { text: "", commands: [] }
+}
+
+// Whether the bar keeps its periodic history sync running. Only a definite
+// answer stops it: "unavailable" (voxtype did not answer this once) or no
+// answer yet keeps whatever the last good state was.
+function historySyncOn(history, wasOn) {
+  if (history === "on") return true
+  if (history === "unavailable" || history === "") return wasOn === true
+  return false
+}
+
 function talkLabel(seconds) {
   var total = toInt(seconds)
   if (total < 60) return total + "s"
@@ -308,6 +346,9 @@ if (typeof module !== "undefined") {
     peakWords: peakWords,
     voiceDays: voiceDays,
     talkLabel: talkLabel,
+    historyNote: historyNote,
+    historySyncOn: historySyncOn,
+    HISTORY_STATES: HISTORY_STATES,
     addDays: addDays,
     destinationShares: destinationShares
   }

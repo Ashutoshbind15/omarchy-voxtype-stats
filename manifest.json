@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.ashutoshbind15.omarchy-voxtype-stats",
   "name": "Voxtype Stats",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Bind Ashutosh Parasnath",
   "license": "MIT",
   "description": "Local voxtype talk-time panel with destinations and a 14-day chart.",

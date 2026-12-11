@@ -10,6 +10,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/paths.sh"
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+start_file="${runtime}/${PLUGIN_ID}/take-start"
+state_home="${XDG_STATE_HOME:-${HOME}/.local/state}"
+dir="${state_home}/${PLUGIN_ID}"
+session="${dir}/session.json"
+
 tmp=""
 cleanup() {
   if [ -n "${tmp:-}" ]; then
@@ -46,23 +51,21 @@ json_int() {
 now=$(date +%s)
 start=""
 class=""
-start_file="${runtime}/${PLUGIN_ID}/take-start"
 if [ -f "$start_file" ]; then
   start=$(sed -n '1p' "$start_file" 2>/dev/null | tr -dc '0-9')
   class=$(sed -n '2p' "$start_file" 2>/dev/null | tr -d '\r')
   rm -f "$start_file"
 fi
 
-# Speaking seconds for this take only. Missing stamp → 0 (words still count,
-# but they do not enter the WPM average). Cap at voxtype's 60s max so a
-# leftover stamp cannot collapse the session pace.
+# Seconds for this take only: recording start to now, so transcription time
+# is included. Missing stamp → 0 (words still count, but they do not enter
+# the WPM average). update.py caps it at voxtype's [audio]
+# max_duration_secs and skips counting when voxtype history is on.
 seconds=0
 if [ -n "$start" ] && [ "$start" -gt 0 ] 2>/dev/null; then
   elapsed=$((now - start))
   if [ "$elapsed" -lt 0 ]; then
     elapsed=0
-  elif [ "$elapsed" -gt 60 ]; then
-    elapsed=60
   fi
   if [ "$elapsed" -eq 0 ]; then
     elapsed=1
@@ -70,10 +73,7 @@ if [ -n "$start" ] && [ "$start" -gt 0 ] 2>/dev/null; then
   seconds=$elapsed
 fi
 
-state_home="${XDG_STATE_HOME:-${HOME}/.local/state}"
-dir="${state_home}/${PLUGIN_ID}"
 mkdir -p "$dir" 2>/dev/null
-session="${dir}/session.json"
 
 write_plain() {
   current=0
@@ -110,6 +110,8 @@ if ! python3 "$here/update.py" "$session" "$words" "$seconds" "$class"; then
   # A stub overwrite would drop days and destinations. Only seed when the
   # snapshot is missing; one lost take is cheaper than wiping the rollup.
   if [ ! -f "$session" ]; then
+    # No python, so no config read: voxtype's default max take length.
+    [ "$seconds" -gt 300 ] && seconds=300
     write_plain
   fi
 fi
