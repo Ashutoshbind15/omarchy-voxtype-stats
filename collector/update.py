@@ -324,10 +324,28 @@ def today_key():
     return datetime.now().date().isoformat()
 
 
+def hook_skips(config, data):
+    """True when the post_process hook must not count this take.
+
+    With history on in voxtype's config *now*, history.py counts every take
+    from voxtype history; counting it in the hook too would double it. Decided
+    from the live config, not the last sync, so turning history off counts
+    again at once. The exception: the last sync could not read the history
+    format and handed counting back to the hook.
+    """
+    return history_enabled(config) and data.get("history") != "unrecognized"
+
+
 def main(argv=None):
-    """Hook path: session.json words elapsed-seconds [class]."""
+    """Hook path: session.json words elapsed-seconds [class].
+
+    `--history-enabled session.json` only answers hook_skips() through the
+    exit status (0: skip) so collector/log can decide before it reads stdin.
+    """
     os.umask(0o077)
     argv = list(sys.argv if argv is None else argv)
+    if len(argv) > 2 and argv[1] == "--history-enabled":
+        return 0 if hook_skips(voxtype_config(), load_snapshot(argv[2])) else 1
     session_path = Path(argv[1])
     inc_words = max(int(argv[2] or 0), 0)
     inc_seconds = max(int(argv[3] or 0), 0)
@@ -339,15 +357,11 @@ def main(argv=None):
     inc_seconds = min(inc_seconds, max_duration_secs(config))
     with locked(session_path):
         data = load_snapshot(session_path)
-        # With history on in voxtype's config *now*, history.py counts this
-        # take from voxtype history; counting it here too would double it.
-        # Decided from the live config, not the last sync, so turning history
-        # off counts again at once. The exception: the last sync could not
-        # read the history format and handed counting back to this hook.
-        if history_enabled(config) and data.get("history") != "unrecognized":
-            return
+        if hook_skips(config, data):
+            return 0  # history turned on while this take was being counted
         write_snapshot(session_path, apply_take(data, inc_words, inc_seconds, today_key(), klass))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

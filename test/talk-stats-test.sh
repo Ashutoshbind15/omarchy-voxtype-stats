@@ -529,6 +529,31 @@ assert not (runtime / plugin / "take-start").exists()
 assert not list(runtime.glob("talk-words.*"))
 print("history: hook echoes but does not count")
 
+# History on: the hook decides before reading stdin and writes nothing at all.
+# A spying mktemp/tee and an empty runtime dir prove no transcript file ever exists.
+spybin, empty_run, spy_log = work / "spybin", work / "empty-run", work / "spy.log"
+spybin.mkdir()
+empty_run.mkdir()
+for tool in ("mktemp", "tee"):
+    (spybin / tool).write_text('#!/bin/sh\necho %s >> "%s"\nexec /usr/bin/%s "$@"\n' % (tool, spy_log, tool))
+    (spybin / tool).chmod(0o755)
+payload = b"exact  bytes\twith <b>markup</b>\n\nand no final newline \xc3\xa9"
+proc = subprocess.run([str(root / "collector" / "log")], input=payload, stdout=subprocess.PIPE, timeout=30,
+                      env={**env, "PATH": "%s:%s" % (spybin, env["PATH"]), "XDG_RUNTIME_DIR": str(empty_run)})
+assert proc.returncode == 0 and proc.stdout == payload, proc.stdout
+assert not spy_log.exists(), spy_log.read_text()
+assert list(empty_run.iterdir()) == [], list(empty_run.iterdir())
+assert session.read_bytes() == before
+# Hook mode, same spies: the temp file is used (and removed), so the spy is live.
+set_config(False)
+proc = subprocess.run([str(root / "collector" / "log")], input=b"counted here", stdout=subprocess.PIPE, timeout=30,
+                      env={**env, "PATH": "%s:%s" % (spybin, env["PATH"]), "XDG_RUNTIME_DIR": str(empty_run)})
+assert proc.stdout == b"counted here" and "mktemp" in spy_log.read_text()
+assert not list(empty_run.glob("talk-words.*"))
+session.write_bytes(before)
+set_config(True)
+print("history: hook writes no transcript file and echoes byte-identically")
+
 # A take added to today's file is picked up; the earlier ones are not added twice.
 with open(hist / "2026-08-22.jsonl", "a") as fh:
     fh.write(entry("a6", "2026-08-22T12:00:00+05:30", "one more", 1000, app="Code") + "\n")
@@ -575,6 +600,26 @@ assert sync() == 0 and snap()["history"] == "unavailable"
 assert sync() == 0 and snap()["history"] == "unavailable"
 print("history: off / paused / unrecognized / unavailable stay on the hook")
 
+# voxtype status output is read with a hard byte cap and a time limit.
+old_path = os.environ["PATH"]
+os.environ["PATH"] = env["PATH"]
+try:
+    status_file.write_text(json.dumps({"enabled": True, "pad": "x" * 200000}))
+    (fakebin / "voxtype").write_text('#!/bin/sh\ncat "%s"\n' % status_file)
+    (fakebin / "voxtype").chmod(0o755)
+    assert history.voxtype_status() == "unavailable", "over 64 KiB of status output"
+    set_status()
+    assert history.voxtype_status() == "on"
+    (fakebin / "voxtype").write_text('#!/bin/sh\nexec sleep 30\n')
+    history.STATUS_TIMEOUT_SECS = 0.5
+    started = time.monotonic()
+    assert history.voxtype_status() == "unavailable"
+    assert time.monotonic() - started < 5, "a hanging voxtype is killed"
+finally:
+    os.environ["PATH"] = old_path
+    history.STATUS_TIMEOUT_SECS = 5
+print("history: voxtype status output capped and time-limited")
+
 # Bounded reads: the per-file byte cap, the line cap, and the file count.
 big = work / "big"
 big.mkdir()
@@ -583,13 +628,16 @@ with open(big / "2026-08-22.jsonl", "w") as fh:
     for n in range(history.FILE_MAX_BYTES // len(line) + 5000):
         fh.write(line.replace('"x"', '"x%d"' % n, 1) + "\n")
 assert (big / "2026-08-22.jsonl").stat().st_size > history.FILE_MAX_BYTES
-files = history.read_day_files(big)
+import inspect
+assert inspect.isgenerator(history.read_day_files(big)), "day files are read one at a time"
+files = list(history.read_day_files(big))
 assert len(files) == 1 and len(files[0][1]) == history.FILE_MAX_BYTES
-days, unrecognized = history.tally(files, today)
+days, unrecognized = history.tally(history.read_day_files(big), today)
 assert unrecognized == 0 and 0 < days[today]["takes"] <= history.LINES_CAP, days[today]["takes"]
+del files
 for n in range(history.FILES_CAP + 3):
     (big / ("2026-07-%02d.jsonl" % (n + 1))).write_text("")
-assert len(history.read_day_files(big)) == history.FILES_CAP
+assert len(list(history.read_day_files(big))) == history.FILES_CAP
 print("history: oversized file and file count are bounded")
 
 assert history.local_day("2026-08-22T00:10:00+05:30") == "2026-08-22"

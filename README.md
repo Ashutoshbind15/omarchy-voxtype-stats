@@ -96,7 +96,7 @@ If you run a second voxtype daemon with its own config (for example one for live
 Once history is on, the panel says "Counting from voxtype history, including live (streaming) dictation." and:
 
 - The plugin counts every delivered take from history: words, speaking time (voxtype's recorded audio length, which leaves out transcription time), and the app it went to. Live takes carry no app, so they land in Other.
-- While `[history] enabled = true` is in `~/.config/voxtype/config.toml`, the post-process hook still echoes text through but no longer adds to the counts, so batch takes are not counted twice. It checks that config on every take, so turning history off makes it count again at once. Keep the hooks in place.
+- While `[history] enabled = true` is in `~/.config/voxtype/config.toml`, the post-process hook only passes text through: it writes nothing and adds nothing, so batch takes are not counted twice. It checks that config on every take, before it reads the text, so turning history off makes it count again at once. Keep the hooks in place.
 - Each day voxtype still holds is recounted from scratch, so recounting never adds anything twice. On the day you turn history on, that day's count restarts from what history holds (batch takes the hook counted earlier that day are dropped).
 - Counts update when the bar loads, when you open the panel, and every two minutes while history is on. No extra daemon or service runs.
 
@@ -122,9 +122,9 @@ Destinations come from the Hyprland class at recording start. Super+agent window
 
 - Snapshot: `~/.local/state/io.github.ashutoshbind15.omarchy-voxtype-stats/session.json` — counts, seconds, destination ids, day keys. The bar and collector refuse a file over 64 KiB and cap the day and destination arrays they walk.
 - Scratch: `$XDG_RUNTIME_DIR/io.github.ashutoshbind15.omarchy-voxtype-stats/take-start` — epoch + class.
-- The collector never writes the transcript, clipboard, or window titles. Stdin is counted in a 0600 temp file under `$XDG_RUNTIME_DIR` (first 256 KiB; the rest is still echoed) and deleted before the snapshot is updated. An EXIT/INT/TERM/HUP trap removes that file if voxtype's `timeout_ms` or a signal interrupts the hook. In history mode that count is thrown away.
-- Voxtype history, if you turn it on, is voxtype's file, not the plugin's: voxtype stores your text there for the retention period you set. Only `collector/history.py` reads it. It counts words in memory and writes counts only to the snapshot above; it never copies, logs, or prints the text, and the bar itself never opens those files. It reads only regular files (no symlinks), the newest 7 day files, and at most 8 MiB and 20,000 entries of each.
-- To learn whether history is on, `collector/history.py` runs `voxtype history status --json` (never the typing path).
+- The collector never writes the transcript, clipboard, or window titles. Stdin is counted in a 0600 temp file under `$XDG_RUNTIME_DIR` (first 256 KiB; the rest is still echoed) and deleted before the snapshot is updated. An EXIT/INT/TERM/HUP trap removes that file if voxtype's `timeout_ms` or a signal interrupts the hook. In history mode the hook writes nothing: it checks voxtype's config before reading stdin and then only passes it through.
+- Voxtype history, if you turn it on, is voxtype's file, not the plugin's: voxtype stores your text there for the retention period you set. Only `collector/history.py` reads it. It counts words in memory and writes counts only to the snapshot above; it never copies, logs, or prints the text, and the bar itself never opens those files. It reads only regular files (no symlinks), the newest 7 day files one at a time, and at most 8 MiB and 20,000 entries of each.
+- To learn whether history is on, `collector/history.py` runs `voxtype history status --json` (never the typing path), reading at most 64 KiB of its output for at most 5 seconds.
 - Speaking time per take: in hook mode, from recording start to the hook, capped at your `[audio] max_duration_secs` (300 if unset). In history mode, voxtype's recorded audio length.
 
 

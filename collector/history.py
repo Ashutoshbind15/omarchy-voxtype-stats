@@ -24,6 +24,7 @@ import re
 import stat
 import subprocess
 import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -40,6 +41,7 @@ FILE_MAX_BYTES = 8 * 1024 * 1024  # per day file; the rest is not counted
 LINES_CAP = 20000                # entries per day file
 TAKE_MAX_MS = 3600 * 1000        # ignore absurd audio lengths
 STATUS_TIMEOUT_SECS = 5
+STATUS_MAX_BYTES = 65536
 
 DAY_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl$")
 TIMESTAMP = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$")
@@ -64,18 +66,32 @@ def voxtype_status():
     script runs it, never the typing path.
     """
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             ["voxtype", "history", "status", "--json"],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            timeout=STATUS_TIMEOUT_SECS,
-            check=False,
         )
-        info = json.loads(proc.stdout[:65536].decode("utf-8"))
-    except (OSError, subprocess.SubprocessError, ValueError):
+    except OSError:
         return "unavailable"
-    if proc.returncode != 0 or not isinstance(info, dict):
+    # Read at most STATUS_MAX_BYTES + 1 and kill voxtype if it runs too long.
+    timer = threading.Timer(STATUS_TIMEOUT_SECS, proc.kill)
+    timer.start()
+    try:
+        out = proc.stdout.read(STATUS_MAX_BYTES + 1)
+        if len(out) > STATUS_MAX_BYTES:
+            proc.kill()
+        proc.stdout.close()
+        returncode = proc.wait()
+    finally:
+        timer.cancel()
+    if returncode != 0 or len(out) > STATUS_MAX_BYTES:
+        return "unavailable"
+    try:
+        info = json.loads(out.decode("utf-8"))
+    except ValueError:
+        return "unavailable"
+    if not isinstance(info, dict):
         return "unavailable"
     if not isinstance(info.get("enabled"), bool):
         return "unrecognized"
@@ -87,7 +103,8 @@ def voxtype_status():
 
 
 def read_day_files(directory):
-    """The newest day files as [(date, bytes)], each read up to FILE_MAX_BYTES.
+    """Yield the newest day files as (date, bytes), one at a time, each read up
+    to FILE_MAX_BYTES, so at most one file's bytes are held at once.
 
     Opens the directory and each file with O_NOFOLLOW and reads regular files
     only, so a symlink cannot lead the read anywhere else.
@@ -95,8 +112,7 @@ def read_day_files(directory):
     try:
         dir_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
-        return []
-    files = []
+        return
     try:
         names = sorted((name for name in os.listdir(dir_fd) if DAY_FILE.match(name)), reverse=True)
         for name in names[:FILES_CAP]:
@@ -107,10 +123,11 @@ def read_day_files(directory):
             with os.fdopen(fd, "rb") as fh:
                 if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
                     continue
-                files.append((name[:10], fh.read(FILE_MAX_BYTES)))
+                blob = fh.read(FILE_MAX_BYTES)
+            yield name[:10], blob
+            del blob
     finally:
         os.close(dir_fd)
-    return files
 
 
 def local_day(stamp):
@@ -134,12 +151,15 @@ def tally(files, today):
     ts_start, and only for a day whose own file was read (so a day voxtype has
     already pruned keeps its snapshot counts).
     """
-    present = {date for date, _ in files}
+    present = set()
     days = {}
     seen = set()
     unrecognized = 0
-    for _, blob in files:
-        for raw in blob.split(b"\n")[:LINES_CAP]:
+    for date, blob in files:
+        present.add(date)
+        lines = blob.split(b"\n")[:LINES_CAP]
+        del blob  # count, then drop: one file in memory at a time
+        for raw in lines:
             try:
                 entry = json.loads(raw)
             except ValueError:
@@ -157,7 +177,7 @@ def tally(files, today):
             day = local_day(entry.get("ts_start"))
             if not isinstance(entry_id, str) or not entry_id or len(entry_id) > 128 or entry_id in seen:
                 continue
-            if not isinstance(text, str) or day not in present or day > today:
+            if not isinstance(text, str) or day is None or day > today:
                 continue
             seen.add(entry_id)
 
@@ -177,7 +197,8 @@ def tally(files, today):
             per_dest[0] += words
             per_dest[1] += 1
             per_dest[2] += ms
-    return days, unrecognized
+    # Only days whose own file was read: a pruned day keeps its snapshot counts.
+    return {day: row for day, row in days.items() if day in present}, unrecognized
 
 
 def ms_to_seconds(ms):

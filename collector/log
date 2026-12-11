@@ -15,6 +15,14 @@ state_home="${XDG_STATE_HOME:-${HOME}/.local/state}"
 dir="${state_home}/${PLUGIN_ID}"
 session="${dir}/session.json"
 
+# History on in voxtype's config: collector/history.py counts this take from
+# voxtype history, so pass stdin straight through and write nothing. Decided
+# before stdin is touched. If the check itself fails, count as usual.
+if python3 "$here/update.py" --history-enabled "$session" </dev/null >/dev/null 2>&1; then
+  rm -f "$start_file"
+  exec cat
+fi
+
 tmp=""
 cleanup() {
   if [ -n "${tmp:-}" ]; then
