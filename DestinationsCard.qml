@@ -57,6 +57,7 @@ Item {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(70)
+          textFormat: Text.PlainText
           text: modelData.label
           color: rowMouse.containsMouse
             ? Style.hoverStateColor(root.foreground, Color.accent)
@@ -92,6 +93,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(36)
           horizontalAlignment: Text.AlignRight
+          textFormat: Text.PlainText
           text: String(modelData.words || 0)
           color: root.dim
           font.family: root.fontFamily
